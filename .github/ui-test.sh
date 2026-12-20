@@ -279,7 +279,7 @@ for p in READ_STEPS READ_DISTANCE READ_ACTIVE_CALORIES_BURNED READ_TOTAL_CALORIE
   adb shell pm grant $PKG android.permission.health.$p 2>&1 | head -1
 done
 adb shell am start --activity-single-top -n $PKG/.MainActivity --ez seed_health true; sleep 15
-grep "seed_health" "$OUT/logcat.txt" | tail -2
+grep -E "seed_health|sync after seed|FitCoachDiag" "$OUT/logcat.txt" | tail -24
 tap_id tab_home; sleep 1; tap_id tab_activity; sleep 4
 alive "activity after import"
 shot 35_activity_connected
@@ -288,6 +288,7 @@ expect_text "Connected to Health Connect" "connected status"
 adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 36_activity_today
 adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 37_activity_sleep
 adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 38_activity_trends
+tap_id trend_30; sleep 1; shot 38b_activity_trends_30; tap_id trend_7; sleep 0.5
 adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 39_activity_workouts
 adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 39b_activity_workouts_more
 # How-I-feel check-in on the recovery card.

@@ -145,7 +145,9 @@ class MainActivity : ComponentActivity() {
         if (i.getBooleanExtra("seed_health", false)) app.scope.launch {
             val n = runCatching { TestHealthData.write(app) }.fold({ "wrote $it" }, { "failed: $it" })
             android.util.Log.w("FitCoachTest", "seed_health $n")
-            Health.sync(app)
+            val r = Health.sync(app)
+            android.util.Log.w("FitCoachTest", "sync after seed: ${r.message}")
+            runCatching { TestHealthData.diagnose(app) }.onFailure { android.util.Log.w("FitCoachDiag", "diagnose failed: $it") }
         }
     }
 }

@@ -86,5 +86,39 @@ object TestHealthData {
         return out.size
     }
 
+    /** Test build only: logs, per day, raw step records against Health Connect's daily totals. */
+    suspend fun diagnose(context: Context) {
+        val c = HealthConnectClient.getOrCreate(context)
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now()
+        val from = today.minusDays(14)
+        val raw = c.readRecords(
+            androidx.health.connect.client.request.ReadRecordsRequest(
+                StepsRecord::class,
+                androidx.health.connect.client.time.TimeRangeFilter.between(from.atStartOfDay(zone).toInstant(), java.time.Instant.now()),
+            )
+        ).records
+        val rawByDay = raw.groupBy { it.startTime.atZone(zone).toLocalDate() }.mapValues { (_, v) -> v.sumOf { it.count } }
+        val groups = c.aggregateGroupByPeriod(
+            androidx.health.connect.client.request.AggregateGroupByPeriodRequest(
+                metrics = setOf(StepsRecord.COUNT_TOTAL),
+                timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(from.atStartOfDay(), today.plusDays(1).atStartOfDay()),
+                timeRangeSlicer = java.time.Period.ofDays(1),
+            )
+        )
+        val grouped = groups.associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL] }
+        for (k in 0..14) {
+            val d = from.plusDays(k.toLong())
+            val single = c.aggregate(
+                androidx.health.connect.client.request.AggregateRequest(
+                    metrics = setOf(StepsRecord.COUNT_TOTAL),
+                    timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(d.atStartOfDay(), d.plusDays(1).atStartOfDay()),
+                )
+            )[StepsRecord.COUNT_TOTAL]
+            android.util.Log.w("FitCoachDiag", "$d raw=${rawByDay[d]} grouped=${grouped[d]} single=$single")
+        }
+        android.util.Log.w("FitCoachDiag", "groups=${groups.size} raw records=${raw.size}")
+    }
+
     private fun ZonedDateTime.coerceAtLeast(o: ZonedDateTime) = if (isBefore(o)) o else this
 }
