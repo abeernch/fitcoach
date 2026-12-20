@@ -60,10 +60,19 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk fitcoach.apk
           cp app/build/outputs/apk/uitest/app-uitest.apk fitcoach-uitest.apk
 
+      # The build currently on the phone, so the emulator can test upgrading from it with data in place.
+      - name: Keep the previous build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download latest --pattern fitcoach.apk --output fitcoach-previous.apk || echo "no previous build"
+
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: fitcoach-uitest.apk
+          path: |
+            fitcoach-uitest.apk
+            fitcoach-previous.apk
+          if-no-files-found: ignore
 
       # A release page is the easiest place to download the APK from the phone.
       - name: Publish latest release

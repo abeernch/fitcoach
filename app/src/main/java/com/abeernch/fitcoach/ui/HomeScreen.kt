@@ -28,10 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.abeernch.fitcoach.Tab
+import com.abeernch.fitcoach.data.FoodRepo
 import com.abeernch.fitcoach.data.Profile
 import com.abeernch.fitcoach.data.Repository
 import com.abeernch.fitcoach.data.WeightEntry
 import com.abeernch.fitcoach.data.today
+import com.abeernch.fitcoach.data.totals
 import com.abeernch.fitcoach.domain.Trend
 import com.abeernch.fitcoach.domain.Units
 import com.abeernch.fitcoach.ui.theme.LocalExtra
@@ -40,10 +42,15 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
-fun HomeScreen(repo: Repository, profile: Profile, weights: List<WeightEntry>, onSettings: () -> Unit, onOpen: (Tab) -> Unit) {
+fun HomeScreen(repo: Repository, food: FoodRepo, profile: Profile, weights: List<WeightEntry>, onSettings: () -> Unit, onOpen: (Tab) -> Unit) {
     val target by repo.currentTarget.collectAsState(initial = null)
+    val day = today()
+    val logs by remember(day) { food.dayLogs(day) }.collectAsState(initial = emptyList())
+    val water by remember(day) { food.dayWater(day) }.collectAsState(initial = 0)
+    val eaten = logs.totals()
     val scope = rememberCoroutineScope()
     var logging by remember { mutableStateOf(false) }
     val metric = profile.metric
@@ -104,27 +111,31 @@ fun HomeScreen(repo: Repository, profile: Profile, weights: List<WeightEntry>, o
             if (t == null) {
                 Note("Working out your targets…")
             } else {
+                val left = t.calories - eaten.kcal
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Ring(0f, Palette.Calories, size = 92.dp, stroke = 9.dp) {
+                    Ring((eaten.kcal / t.calories).toFloat(), if (left < 0) Palette.Danger else Palette.Calories, size = 92.dp, stroke = 9.dp) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(Units.thousands(t.calories), style = MaterialTheme.typography.titleMedium)
-                            Text("kcal left", style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.subtle)
+                            Text(Units.thousands(abs(left).roundToInt()), style = MaterialTheme.typography.titleMedium)
+                            Text(if (left >= 0) "kcal left" else "kcal over", style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.subtle)
                         }
                     }
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                             Stat("Target", Units.thousands(t.calories), "kcal", Palette.Calories)
-                            Stat("Eaten", "–", "kcal")
+                            Stat("Eaten", Units.thousands(eaten.kcal.roundToInt()), "kcal", modifier = Modifier.testTag("home_eaten"))
                         }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                TargetBar("Protein", null, t.proteinG, "g", Palette.Protein)
-                TargetBar("Carbs", null, t.carbsG, "g", Palette.Carbs)
-                TargetBar("Fat", null, t.fatG, "g", Palette.Fat)
-                Spacer(Modifier.height(4.dp))
-                Note("Food logging comes in the next build. Until then these are your targets.")
+                TargetBar("Protein", eaten.protein.roundToInt(), t.proteinG, "g", Palette.Protein)
+                TargetBar("Carbs", eaten.carbs.roundToInt(), t.carbsG, "g", Palette.Carbs)
+                TargetBar("Fat", eaten.fat.roundToInt(), t.fatG, "g", Palette.Fat)
+                TargetBar("Water", water, t.waterMl, "ml", Palette.Water)
+                if (logs.isEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Note("Nothing logged yet today. Tap to add food.")
+                }
             }
         }
 

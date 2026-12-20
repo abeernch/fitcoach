@@ -3,12 +3,14 @@ package com.abeernch.fitcoach.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
 /**
  * The one person this app belongs to. A single row with id 1. Every other record belongs to this
  * profile; a profileId column can be added later if the app ever has more than one user.
  * Weights are kg, lengths cm. Lists are stored as text joined by "|".
  */
+@Serializable
 @Entity(tableName = "profile")
 data class Profile(
     @PrimaryKey val id: Int = 1,
@@ -66,6 +68,7 @@ data class Profile(
 )
 
 /** A weigh-in. Source "manual" or a wearable source; externalId stops the same imported record twice. */
+@Serializable
 @Entity(
     tableName = "weight",
     indices = [Index("day"), Index(value = ["source", "externalId"], unique = true)],
@@ -81,6 +84,7 @@ data class WeightEntry(
 )
 
 /** Tape measurements on one day, all optional, in cm. */
+@Serializable
 @Entity(tableName = "measurement", indices = [Index("day")])
 data class Measurement(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -101,6 +105,7 @@ data class Measurement(
  * Daily nutrition targets from a given day on. A new row is written whenever targets change, with the
  * reason, so the history of adjustments can be shown and explained.
  */
+@Serializable
 @Entity(tableName = "target", indices = [Index("fromDay")])
 data class NutritionTarget(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

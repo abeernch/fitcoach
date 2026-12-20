@@ -143,6 +143,8 @@ class Repository(private val db: AppDatabase) {
     /** Deletes every record in the app. Nothing can be recovered afterwards. */
     suspend fun deleteEverything() {
         withContext(Dispatchers.IO) { db.clearAllTables() }
+        // The shipped foods are part of the app, not personal data: put them back.
+        db.food().insertAll(builtinFoods())
     }
 
     /**

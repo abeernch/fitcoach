@@ -1,6 +1,7 @@
 package com.abeernch.fitcoach.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -9,6 +10,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -36,6 +38,12 @@ interface WeightDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(w: WeightEntry): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(w: List<WeightEntry>)
+
+    @Query("SELECT COUNT(*) FROM weight WHERE day = :day")
+    suspend fun countDay(day: Long): Int
+
     @Delete
     suspend fun delete(w: WeightEntry)
 }
@@ -50,6 +58,9 @@ interface MeasurementDao {
 
     @Insert
     suspend fun insert(m: Measurement): Long
+
+    @Insert
+    suspend fun insertAll(m: List<Measurement>)
 
     @Delete
     suspend fun delete(m: Measurement)
@@ -66,20 +77,177 @@ interface TargetDao {
     @Query("SELECT * FROM target ORDER BY fromDay, at")
     suspend fun all(): List<NutritionTarget>
 
+    @Query("SELECT * FROM target ORDER BY fromDay DESC, at DESC LIMIT 1")
+    suspend fun current(): NutritionTarget?
+
+    @Insert
+    suspend fun insertAll(t: List<NutritionTarget>)
+
     @Insert
     suspend fun insert(t: NutritionTarget): Long
 }
 
+@Dao
+interface FoodDao {
+    @Query("SELECT * FROM food WHERE name LIKE '%' || :q || '%' OR aliases LIKE '%' || :q || '%' ORDER BY favorite DESC, useCount DESC, name LIMIT 60")
+    suspend fun search(q: String): List<Food>
+
+    @Query("SELECT * FROM food WHERE useCount > 0 OR favorite = 1 ORDER BY favorite DESC, lastUsedAt DESC LIMIT 30")
+    fun observeRecent(): Flow<List<Food>>
+
+    @Query("SELECT * FROM food WHERE id = :id")
+    suspend fun get(id: Long): Food?
+
+    @Query("SELECT * FROM food WHERE barcode = :code LIMIT 1")
+    suspend fun byBarcode(code: String): Food?
+
+    @Query("SELECT * FROM food WHERE source = :source AND externalId = :externalId LIMIT 1")
+    suspend fun byExternal(source: String, externalId: String): Food?
+
+    @Query("SELECT COUNT(*) FROM food WHERE source = 'builtin'")
+    suspend fun builtinCount(): Int
+
+    @Query("SELECT * FROM food")
+    suspend fun all(): List<Food>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(foods: List<Food>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(f: Food): Long
+
+    @Query("UPDATE food SET useCount = useCount + 1, lastUsedAt = :at WHERE id = :id")
+    suspend fun markUsed(id: Long, at: Long)
+
+    @Query("UPDATE food SET favorite = :fav WHERE id = :id")
+    suspend fun setFavorite(id: Long, fav: Boolean)
+}
+
+@Dao
+interface FoodLogDao {
+    @Query("SELECT * FROM food_log WHERE day = :day ORDER BY at")
+    fun observeDay(day: Long): Flow<List<FoodLog>>
+
+    @Query("SELECT * FROM food_log WHERE day = :day ORDER BY at")
+    suspend fun day(day: Long): List<FoodLog>
+
+    @Query("SELECT COUNT(*) FROM food_log WHERE day = :day AND meal = :meal")
+    suspend fun countMeal(day: Long, meal: String): Int
+
+    @Query(
+        "SELECT day, SUM(kcal) AS kcal, SUM(protein) AS protein, SUM(carbs) AS carbs, SUM(fat) AS fat, SUM(fibre) AS fibre " +
+            "FROM food_log WHERE day BETWEEN :from AND :to GROUP BY day ORDER BY day"
+    )
+    fun observeTotals(from: Long, to: Long): Flow<List<DayTotal>>
+
+    @Query("SELECT * FROM food_log")
+    suspend fun all(): List<FoodLog>
+
+    @Insert
+    suspend fun insert(l: FoodLog): Long
+
+    @Insert
+    suspend fun insertAll(l: List<FoodLog>)
+
+    @Update
+    suspend fun update(l: FoodLog)
+
+    @Delete
+    suspend fun delete(l: FoodLog)
+}
+
+@Dao
+interface SavedMealDao {
+    @Query("SELECT * FROM saved_meal ORDER BY useCount DESC, name")
+    fun observeAll(): Flow<List<SavedMeal>>
+
+    @Query("SELECT * FROM saved_meal")
+    suspend fun all(): List<SavedMeal>
+
+    @Query("SELECT * FROM saved_meal_item WHERE mealId = :mealId")
+    suspend fun items(mealId: Long): List<SavedMealItem>
+
+    @Query("SELECT * FROM saved_meal_item")
+    suspend fun allItems(): List<SavedMealItem>
+
+    @Insert
+    suspend fun insert(m: SavedMeal): Long
+
+    @Insert
+    suspend fun insertAll(m: List<SavedMeal>)
+
+    @Insert
+    suspend fun insertItems(items: List<SavedMealItem>)
+
+    @Query("UPDATE saved_meal SET useCount = useCount + 1 WHERE id = :id")
+    suspend fun markUsed(id: Long)
+
+    @Query("DELETE FROM saved_meal_item WHERE mealId = :id")
+    suspend fun deleteItems(id: Long)
+
+    @Query("DELETE FROM saved_meal WHERE id = :id")
+    suspend fun deleteMeal(id: Long)
+}
+
+@Dao
+interface WaterDao {
+    @Query("SELECT COALESCE(SUM(ml), 0) FROM water WHERE day = :day")
+    fun observeDay(day: Long): Flow<Int>
+
+    @Query("SELECT COALESCE(SUM(ml), 0) FROM water WHERE day = :day")
+    suspend fun day(day: Long): Int
+
+    @Query("SELECT * FROM water")
+    suspend fun all(): List<WaterLog>
+
+    @Insert
+    suspend fun insert(w: WaterLog): Long
+
+    @Insert
+    suspend fun insertAll(w: List<WaterLog>)
+
+    @Query("DELETE FROM water WHERE id = (SELECT id FROM water WHERE day = :day ORDER BY at DESC LIMIT 1)")
+    suspend fun undoLast(day: Long)
+}
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminder")
+    fun observeAll(): Flow<List<Reminder>>
+
+    @Query("SELECT * FROM reminder")
+    suspend fun all(): List<Reminder>
+
+    @Query("SELECT * FROM reminder WHERE `key` = :key")
+    suspend fun get(key: String): Reminder?
+
+    @Upsert
+    suspend fun save(r: Reminder)
+
+    @Upsert
+    suspend fun saveAll(r: List<Reminder>)
+}
+
 @Database(
-    entities = [Profile::class, WeightEntry::class, Measurement::class, NutritionTarget::class],
-    version = 1,
+    entities = [
+        Profile::class, WeightEntry::class, Measurement::class, NutritionTarget::class,
+        Food::class, FoodLog::class, SavedMeal::class, SavedMealItem::class, WaterLog::class, Reminder::class,
+    ],
+    version = 2,
     exportSchema = true,
+    // Version 2 only adds tables, so Room upgrades version 1 in place and keeps all existing data.
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
     abstract fun weight(): WeightDao
     abstract fun measurement(): MeasurementDao
     abstract fun target(): TargetDao
+    abstract fun food(): FoodDao
+    abstract fun foodLog(): FoodLogDao
+    abstract fun savedMeal(): SavedMealDao
+    abstract fun water(): WaterDao
+    abstract fun reminder(): ReminderDao
 
     companion object {
         fun open(context: Context): AppDatabase =

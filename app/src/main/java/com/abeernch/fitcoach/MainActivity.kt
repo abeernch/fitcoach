@@ -1,6 +1,7 @@
 package com.abeernch.fitcoach
 
 import android.app.Application
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -27,8 +28,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,26 +44,52 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import com.abeernch.fitcoach.data.AppDatabase
+import com.abeernch.fitcoach.data.FoodRepo
+import com.abeernch.fitcoach.data.Meal
 import com.abeernch.fitcoach.data.Measurement
 import com.abeernch.fitcoach.data.Profile
-import com.abeernch.fitcoach.data.WeightEntry
 import com.abeernch.fitcoach.data.Repository
+import com.abeernch.fitcoach.data.Secrets
+import com.abeernch.fitcoach.data.WeightEntry
+import com.abeernch.fitcoach.data.mealOf
+import com.abeernch.fitcoach.data.today
+import com.abeernch.fitcoach.reminders.Reminders
 import com.abeernch.fitcoach.ui.ActivityScreen
+import com.abeernch.fitcoach.ui.AiSettingsScreen
+import com.abeernch.fitcoach.ui.BackupScreen
 import com.abeernch.fitcoach.ui.CoachScreen
 import com.abeernch.fitcoach.ui.HomeScreen
 import com.abeernch.fitcoach.ui.MeasurementScreen
-import com.abeernch.fitcoach.ui.NutritionScreen
 import com.abeernch.fitcoach.ui.ProgressScreen
+import com.abeernch.fitcoach.ui.RemindersScreen
 import com.abeernch.fitcoach.ui.SettingsScreen
 import com.abeernch.fitcoach.ui.WorkoutsScreen
+import com.abeernch.fitcoach.ui.food.AddFoodScreen
+import com.abeernch.fitcoach.ui.food.FoodScreen
+import com.abeernch.fitcoach.ui.food.PhotoScreen
 import com.abeernch.fitcoach.ui.onboarding.OnboardingScreen
 import com.abeernch.fitcoach.ui.theme.FitTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class FitApp : Application() {
     val db: AppDatabase by lazy { AppDatabase.open(this) }
     val repo: Repository by lazy { Repository(db) }
+    val secrets: Secrets by lazy { Secrets(this) }
+    val foodRepo: FoodRepo by lazy { FoodRepo(db, secrets) }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            foodRepo.ensureBuiltins()
+            Reminders.scheduleAll(this@FitApp)
+        }
+    }
 }
 
 enum class Tab(val label: String, val icon: ImageVector, val tag: String) {
@@ -73,15 +102,42 @@ enum class Tab(val label: String, val icon: ImageVector, val tag: String) {
 }
 
 /** Full-screen pages opened over the tabs. */
-enum class Page { NONE, SETTINGS, EDIT_PROFILE, ADD_MEASUREMENT }
+enum class Page { NONE, SETTINGS, EDIT_PROFILE, ADD_MEASUREMENT, ADD_FOOD, PHOTO, REMINDERS, AI, BACKUP }
+
+/** Where a notification asked to go: "food" (optionally with a meal) or "weight". */
+data class Route(val open: String, val meal: String?)
 
 class MainActivity : ComponentActivity() {
+    private val route: MutableState<Route?> = mutableStateOf(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val repo = (application as FitApp).repo
+        val app = application as FitApp
         val seedDemo = BuildConfig.TEST_HOOKS && intent.getBooleanExtra("seed_demo", false)
-        setContent { FitTheme { Root(repo, seedDemo) } }
+        if (BuildConfig.TEST_HOOKS) testHooks(app, intent)
+        route.value = routeOf(intent)
+        setContent { FitTheme { Root(app, seedDemo, route) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (BuildConfig.TEST_HOOKS) testHooks(application as FitApp, intent)
+        route.value = routeOf(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Notification permission can change outside the app, so alarms are set again on each return.
+        (application as FitApp).scope.launch { Reminders.scheduleAll(this@MainActivity) }
+    }
+
+    private fun routeOf(i: Intent?): Route? = i?.getStringExtra("open")?.let { Route(it, i.getStringExtra("meal")) }
+
+    /** Emulator test build only: launch options to set a test key or fire a reminder at once. */
+    private fun testHooks(app: FitApp, i: Intent) {
+        i.getStringExtra("set_claude_key")?.let { app.secrets.put(Secrets.CLAUDE, it) }
+        i.getStringExtra("fire_reminder")?.let { key -> app.scope.launch { Reminders.fire(app, key, followUp = false) } }
     }
 }
 
@@ -90,7 +146,8 @@ private class Loaded(val profile: Profile?)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun Root(repo: Repository, seedDemo: Boolean) {
+fun Root(app: FitApp, seedDemo: Boolean, route: MutableState<Route?>) {
+    val repo = app.repo
     val loadedFlow = remember { repo.profile.map { Loaded(it) } }
     val loaded by loadedFlow.collectAsState(initial = null)
     Box(
@@ -103,24 +160,44 @@ fun Root(repo: Repository, seedDemo: Boolean) {
         if (loaded == null) {
             // Still reading the database: show the plain background for a moment.
         } else if (profile == null || !profile.onboarded) {
-            OnboardingScreen(repo, null, null, null, onDone = {})
+            OnboardingScreen(repo, null, null, null, onDone = { app.scope.launch { Reminders.scheduleAll(app) } })
         } else {
-            MainShell(repo, profile, seedDemo)
+            MainShell(app, profile, seedDemo, route)
         }
     }
 }
 
 @Composable
-private fun MainShell(repo: Repository, profile: Profile, seedDemo: Boolean) {
+private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: MutableState<Route?>) {
+    val repo = app.repo
+    val food = app.foodRepo
     val weights by repo.weights.collectAsState(initial = emptyList())
     val measurements by repo.measurements.collectAsState(initial = emptyList())
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var page by rememberSaveable { mutableStateOf(Page.NONE) }
+    var foodDay by rememberSaveable { mutableLongStateOf(today()) }
+    var addMeal by rememberSaveable { mutableStateOf(Meal.BREAKFAST.name) }
+    var cameFrom by rememberSaveable { mutableStateOf(Page.NONE) }
     val currentKg = repo.trendOf(weights).lastOrNull()?.trend ?: profile.startWeightKg
 
     if (seedDemo) {
         LaunchedEffect(Unit) {
             if (repo.weights.first().none { it.source == "demo" }) repo.seedDemoWeights(profile.startWeightKg + 2.5)
+        }
+    }
+
+    // A tapped notification opens the matching screen.
+    val r = route.value
+    LaunchedEffect(r) {
+        if (r != null) {
+            when (r.open) {
+                "food" -> {
+                    tab = Tab.FOOD; foodDay = today()
+                    if (r.meal != null) { addMeal = mealOf(r.meal).name; page = Page.ADD_FOOD } else page = Page.NONE
+                }
+                "weight" -> { tab = Tab.PROGRESS; page = Page.NONE }
+            }
+            route.value = null
         }
     }
 
@@ -131,26 +208,55 @@ private fun MainShell(repo: Repository, profile: Profile, seedDemo: Boolean) {
         )
         Page.SETTINGS -> {
             BackHandler { page = Page.NONE }
-            SettingsScreen(repo, profile, onBack = { page = Page.NONE }, onEditProfile = { page = Page.EDIT_PROFILE })
+            SettingsScreen(repo, profile, onBack = { page = Page.NONE }, onPage = { page = it })
         }
         Page.ADD_MEASUREMENT -> {
             BackHandler { page = Page.NONE }
             MeasurementScreen(repo, profile, onDone = { page = Page.NONE })
         }
-        Page.NONE -> Tabs(repo, profile, weights, measurements, tab, onTab = { tab = it }, onPage = { page = it })
+        Page.ADD_FOOD -> {
+            BackHandler { page = Page.NONE }
+            AddFoodScreen(food, mealOf(addMeal), foodDay, onPhoto = { m -> addMeal = m.name; page = Page.PHOTO }, onDone = { tab = Tab.FOOD; page = Page.NONE })
+        }
+        Page.PHOTO -> {
+            BackHandler { page = Page.ADD_FOOD }
+            PhotoScreen(food, mealOf(addMeal), foodDay, onOpenAiSettings = { cameFrom = Page.PHOTO; page = Page.AI }, onDone = { tab = Tab.FOOD; page = Page.NONE })
+        }
+        Page.REMINDERS -> {
+            BackHandler { page = Page.SETTINGS }
+            RemindersScreen(food, profile, onBack = { page = Page.SETTINGS })
+        }
+        Page.AI -> {
+            val ret = if (cameFrom == Page.PHOTO) Page.PHOTO else Page.SETTINGS
+            BackHandler { cameFrom = Page.NONE; page = ret }
+            AiSettingsScreen(food, onBack = { cameFrom = Page.NONE; page = ret })
+        }
+        Page.BACKUP -> {
+            BackHandler { page = Page.SETTINGS }
+            BackupScreen(onBack = { page = Page.SETTINGS })
+        }
+        Page.NONE -> Tabs(
+            app, profile, weights, measurements, tab, foodDay,
+            onTab = { tab = it }, onPage = { page = it }, onFoodDay = { foodDay = it },
+            onAddFood = { m -> addMeal = m.name; page = Page.ADD_FOOD },
+        )
     }
 }
 
 @Composable
 private fun Tabs(
-    repo: Repository,
+    app: FitApp,
     profile: Profile,
     weights: List<WeightEntry>,
     measurements: List<Measurement>,
     tab: Tab,
+    foodDay: Long,
     onTab: (Tab) -> Unit,
     onPage: (Page) -> Unit,
+    onFoodDay: (Long) -> Unit,
+    onAddFood: (Meal) -> Unit,
 ) {
+    val repo = app.repo
     BackHandler(enabled = tab != Tab.HOME) { onTab(Tab.HOME) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -175,8 +281,8 @@ private fun Tabs(
         Box(Modifier.padding(inner)) {
             val openSettings = { onPage(Page.SETTINGS) }
             when (tab) {
-                Tab.HOME -> HomeScreen(repo, profile, weights, onSettings = openSettings, onOpen = onTab)
-                Tab.FOOD -> NutritionScreen(repo, profile, onSettings = openSettings)
+                Tab.HOME -> HomeScreen(repo, app.foodRepo, profile, weights, onSettings = openSettings, onOpen = onTab)
+                Tab.FOOD -> FoodScreen(repo, app.foodRepo, profile, weights, foodDay, onFoodDay, onAddFood, onSettings = openSettings)
                 Tab.TRAIN -> WorkoutsScreen(profile, onSettings = openSettings)
                 Tab.ACTIVITY -> ActivityScreen(profile, onSettings = openSettings)
                 Tab.PROGRESS -> ProgressScreen(repo, profile, weights, measurements, onSettings = openSettings, onAddMeasurement = { onPage(Page.ADD_MEASUREMENT) })

@@ -56,7 +56,14 @@ alive() {
   if ! adb shell pidof $PKG >/dev/null 2>&1; then fail "app not running at: $1"; fi
 }
 
-adb install -r fitcoach-uitest.apk || { echo "install failed"; exit 1; }
+if [ -f fitcoach-previous.apk ]; then
+  echo "Starting on the previous build to test the upgrade"
+  adb install -r fitcoach-previous.apk || { echo "previous install failed"; exit 1; }
+  UPGRADE=1
+else
+  adb install -r fitcoach-uitest.apk || { echo "install failed"; exit 1; }
+  UPGRADE=0
+fi
 adb logcat -c; adb logcat -v time '*:W' > "$OUT/logcat.txt" 2>&1 &
 adb shell cmd uimode night no
 
@@ -123,7 +130,125 @@ type_id f_logweight 103.6
 shot 11_weight_dialog
 tap_id save_weight; sleep 1.5
 shot 12_home_after_weight
+
+# ---- Upgrade: install this build over the previous one; everything entered must still be there ----
+if [ "$UPGRADE" = "1" ]; then
+  adb install -r fitcoach-uitest.apk || { fail "upgrade install failed"; exit 1; }
+  adb shell am start -W -n $PKG/.MainActivity; sleep 4
+  alive "after upgrade"
+  shot 12b_after_upgrade
+  expect_text "Log weight" "home after upgrade (onboarding kept)"
+  tap_id tab_progress; sleep 1
+  expect_text "103.6 kg" "weigh-in kept after upgrade"
+  tap_id tab_home; sleep 1
+fi
 adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 13_home_lower
+
+# ---- 2b. Food logging -----------------------------------------------------------------------------
+adb shell am start --activity-single-top -n $PKG/.MainActivity --es set_claude_key test-key; sleep 2
+tap_id tab_food; sleep 1.2
+shot 14_food_empty
+tap_id add_BREAKFAST; sleep 1
+shot 15_add_food
+type_id food_search roti; sleep 1.2
+shot 16_search_roti
+tap_id food_roti; sleep 1
+type_id f_amount 2 clear
+shot 17_portion_two_roti
+tap_id add_portion; sleep 1.5
+expect_text "238" "two rotis = 238 kcal"
+shot 18_food_after_roti
+
+tap_id add_LUNCH; sleep 1
+type_id food_search biryani; sleep 1.2
+tap_id food_chicken_biryani; sleep 1
+tap_id add_portion; sleep 1.5
+tap_id water_250; sleep 0.5; tap_id water_250; sleep 0.8
+shot 19_food_lunch_water
+
+# Save lunch as a meal and add it again at dinner.
+tap_id savemeal_LUNCH; sleep 1
+shot 20a_save_meal_dialog
+tap_id save_meal_confirm; sleep 1
+tap_id add_DINNER; sleep 1
+tap_id act_saved; sleep 1
+shot 20b_saved_meals
+xy=$(pos_text "My lunch"); if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1.5; else fail "saved meal not listed"; fi
+shot 20c_dinner_from_saved
+
+# Change the amount of a logged item.
+xy=$(pos_text "≈ Roti"); if [ -z "$xy" ]; then xy=$(find_id meal_BREAKFAST); fi
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1; shot 21a_edit_item; type_id f_editgrams 120 clear; tap_id save_grams; sleep 1; fi
+shot 21b_after_edit
+
+# Custom food.
+tap_id add_SNACK; sleep 1
+tap_id act_custom; sleep 1
+type_id c_name "Protein bar"
+type_id c_grams 60 clear
+type_id c_kcal 220
+type_id c_protein 20
+shot 22a_custom_food
+tap_id c_save; sleep 1.5
+tap_id add_portion; sleep 1.5
+shot 22b_after_custom
+
+# Barcode by typing (Open Food Facts). Online: a failure is logged, not counted.
+tap_id add_SNACK; sleep 1
+tap_id type_barcode; sleep 1
+type_id f_barcode 3017620422003
+tap_id lookup_barcode; sleep 6
+shot 23_barcode_result
+if [ -n "$(pos_id add_portion)" ]; then tap_id add_portion; sleep 1.5; else echo "NOTE: barcode lookup did not open a portion (network?)"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+
+# USDA search with the shared demo key. Online and rate-limited: logged, not counted.
+tap_id add_SNACK; sleep 1
+type_id food_search "apple raw"; sleep 1
+tap_id search_usda; sleep 8
+shot 24_usda_results
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# Meal photo with the test picture and the canned test estimate (no real API call in the test build).
+tap_id add_DINNER; sleep 1
+tap_id act_photo; sleep 1.2
+shot 25a_photo_screen
+tap_id sample_photo; sleep 1
+tap_id estimate; sleep 2
+shot 25b_photo_estimate
+type_id p_grams_1 120 clear
+shot 25c_photo_corrected
+tap_id save_photo; sleep 1.5
+shot 26_food_full_day
+adb shell input swipe 540 1700 540 500 300; sleep 0.8; shot 27_food_lower
+adb shell input swipe 540 1700 540 500 300; sleep 0.8; shot 28_food_report
+
+# ---- 2c. Reminders, keys and backup pages ---------------------------------------------------------------
+tap_id tab_home; sleep 1; shot 29_home_with_food
+tap_id open_settings; sleep 1
+tap_id open_reminders; sleep 1.2
+shot 30_reminders
+adb shell input swipe 540 1700 540 600 300; sleep 0.8; shot 30b_reminders_lower
+adb shell input keyevent KEYCODE_BACK; sleep 1
+tap_id open_ai; sleep 1
+shot 31_ai_settings
+adb shell input keyevent KEYCODE_BACK; sleep 1
+tap_id open_backup; sleep 1
+type_id f_backup_pass "testpass123"
+type_id f_backup_pass2 "testpass123"
+shot 32_backup
+tap_id make_backup; sleep 3
+shot 32b_backup_picker
+xy=$(pos_text "SAVE"); [ -z "$xy" ] && xy=$(pos_text "Save")
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 3; shot 32c_backup_done; else echo "NOTE: file picker save button not found"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# Fire the evening review and a water reminder now, and check the notifications exist.
+adb shell am start --activity-single-top -n $PKG/.MainActivity --es fire_reminder EVENING; sleep 3
+adb shell am start --activity-single-top -n $PKG/.MainActivity --es fire_reminder WATER; sleep 3
+adb shell dumpsys notification --noredact > "$OUT/notifications.txt" 2>&1
+if grep -q "Today's food" "$OUT/notifications.txt"; then echo "seen evening notification"; else fail "evening notification not posted"; fi
+adb shell cmd statusbar expand-notifications; sleep 1.5; shot 33_notifications; adb shell cmd statusbar collapse; sleep 1
 
 # ---- 3. Every tab --------------------------------------------------------------------------------
 for t in food train activity progress coach; do
