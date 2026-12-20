@@ -26,7 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.abeernch.fitcoach.domain.Units
 import com.abeernch.fitcoach.ui.theme.LocalExtra
@@ -66,12 +69,15 @@ val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Loc
 fun dayLabel(day: Long): String = LocalDate.ofEpochDay(day).format(DAY_FORMAT)
 
 /** Asks for a weight in the person's units and returns it in kg. */
+// Dialogs are separate windows, so they expose their test tags themselves.
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun WeightDialog(metric: Boolean, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         title = { Text("Log weight") },
         text = {
             Column {
@@ -93,10 +99,12 @@ fun WeightDialog(metric: Boolean, onDismiss: () -> Unit, onSave: (Double) -> Uni
     )
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("confirm")) { Text(confirm, color = MaterialTheme.colorScheme.error) } },

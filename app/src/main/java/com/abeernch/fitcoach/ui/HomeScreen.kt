@@ -75,7 +75,8 @@ fun HomeScreen(repo: Repository, profile: Profile, weights: List<WeightEntry>, o
                     Stat("Current (trend)", Units.round1(Units.kgToDisplay(current, metric)), Units.weightUnit(metric))
                     Spacer(Modifier.height(8.dp))
                     Row {
-                        Stat("Lost", Units.round1(Units.kgToDisplay(lost, metric)), Units.weightUnit(metric), Palette.Accent, Modifier.weight(1f))
+                        if (lost >= 0) Stat("Lost", Units.round1(Units.kgToDisplay(lost, metric)), Units.weightUnit(metric), Palette.Accent, Modifier.weight(1f))
+                        else Stat("Gained", Units.round1(Units.kgToDisplay(-lost, metric)), Units.weightUnit(metric), Palette.Warning, Modifier.weight(1f))
                         Stat("To go", Units.round1(Units.kgToDisplay(remaining, metric)), Units.weightUnit(metric), modifier = Modifier.weight(1f))
                     }
                 }

@@ -89,24 +89,28 @@ fun OnboardingScreen(
     val draft = remember { Draft(existing ?: Profile(), existingMeasurement) }
     val steps = remember { Step.entries.filter { !(editing && (it == Step.WELCOME || it == Step.BODY)) } }
     var index by remember { mutableIntStateOf(0) }
-    var errors by remember { mutableStateOf(emptyList<String>()) }
+    var showErrors by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val step = steps[index]
 
+    fun stepErrors(s: Step): List<String> = when (s) {
+        Step.ABOUT -> draft.personalErrors()
+        Step.TRAINING -> draft.trainingErrors()
+        Step.FOOD -> draft.foodErrors()
+        else -> emptyList()
+    }
+
     fun go(delta: Int) {
-        if (delta > 0) {
-            val e = when (step) {
-                Step.ABOUT -> draft.personalErrors()
-                Step.TRAINING -> draft.trainingErrors()
-                Step.FOOD -> draft.foodErrors()
-                else -> emptyList()
-            }
-            errors = e
-            if (e.isNotEmpty()) return
-        } else errors = emptyList()
+        if (delta > 0 && stepErrors(step).isNotEmpty()) {
+            showErrors = true
+            return
+        }
+        showErrors = false
         index = (index + delta).coerceIn(0, steps.lastIndex)
     }
+    // Read every recomposition, so a fixed field removes its message straight away.
+    val errors = if (showErrors) stepErrors(step) else emptyList()
 
     BackHandler(enabled = index > 0 || onCancel != null) { if (index > 0) go(-1) else onCancel?.invoke() }
 
