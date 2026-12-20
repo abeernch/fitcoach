@@ -31,7 +31,7 @@
 ## Needs setup outside the app
 - Zepp app: Profile > Add accounts (3rd party) > Health Connect, allow all categories (Phase 3)
 - Claude API key from console.anthropic.com, entered in Settings > Food and AI (meal photos now, the coach in Phase 6)
-- USDA FoodData Central key, free from fdc.nal.usda.gov/api-key-signup (optional: the shared demo key works for light use)
+- USDA FoodData Central key, free from fdc.nal.usda.gov/api-key-signup: needed for USDA search (USDA rejects the shared demo key, checked Dec 2026)
 
 ## Known limitations
 - Zepp's stress score is not a Health Connect type and cannot be imported

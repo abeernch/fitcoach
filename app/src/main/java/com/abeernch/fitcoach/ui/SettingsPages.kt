@@ -208,8 +208,8 @@ fun AiSettingsScreen(food: FoodRepo, onBack: () -> Unit) {
         }
         SectionLabel("USDA FoodData Central (food search)")
         FitCard {
-            Text(if (usdaHint != null) "Your key saved, ending …$usdaHint" else "Using the shared demo key", style = MaterialTheme.typography.titleMedium)
-            Note("The demo key allows only a few dozen searches an hour, shared with others. A free personal key (fdc.nal.usda.gov/api-key-signup) allows 1,000 an hour.")
+            Text(if (usdaHint != null) "Your key saved, ending …$usdaHint" else "No key: USDA search is off", style = MaterialTheme.typography.titleMedium)
+            Note("USDA no longer accepts its shared demo key for searches. Get a free personal key at fdc.nal.usda.gov/api-key-signup (name and email, sent at once). It allows 1,000 searches an hour. The 85 built-in foods, barcodes and photos work without it.")
             SecretField("USDA API key", usdaKey, { usdaKey = it }, "f_usda_key")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { secrets.put(Secrets.USDA, usdaKey); usdaHint = secrets.hint(Secrets.USDA); usdaKey = ""; status = "USDA key saved." },
