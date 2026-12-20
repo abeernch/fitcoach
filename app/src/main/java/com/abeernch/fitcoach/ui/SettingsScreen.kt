@@ -83,7 +83,7 @@ fun SettingsScreen(repo: Repository, profile: Profile, onBack: () -> Unit, onPag
                 SettingRow("Food and AI", "Claude API key for meal photos, USDA food search key", "open_ai") { onPage(Page.AI) }
                 Column(Modifier.padding(12.dp)) {
                     Text("Watch (Zepp via Health Connect)", style = MaterialTheme.typography.titleMedium)
-                    Note("Not built yet. Comes with the activity and sleep build.")
+                    Note("Connect, sync and check the status on the Activity tab.")
                 }
             }
 
@@ -93,7 +93,7 @@ fun SettingsScreen(repo: Repository, profile: Profile, onBack: () -> Unit, onPag
                     Note("Everything is stored only on this phone. Online services get only what you ask for: a food search, a barcode, or a meal photo you send for an estimate.")
                 }
                 SettingRow("Backup and restore", "Encrypted file you keep in Drive or anywhere", "open_backup") { onPage(Page.BACKUP) }
-                SettingRow("Delete all data", "Profile, weigh-ins, measurements, food log and targets", "delete_all", danger = true) { confirmDelete = true }
+                SettingRow("Delete all data", "Profile, weigh-ins, measurements, food log, watch data and targets", "delete_all", danger = true) { confirmDelete = true }
             }
 
             Spacer(Modifier.height(16.dp))

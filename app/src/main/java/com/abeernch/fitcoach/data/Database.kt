@@ -228,15 +228,82 @@ interface ReminderDao {
     suspend fun saveAll(r: List<Reminder>)
 }
 
+@Dao
+interface HealthDao {
+    @Query("SELECT * FROM daily_activity WHERE day BETWEEN :from AND :to ORDER BY day")
+    fun observeDays(from: Long, to: Long): Flow<List<DailyActivity>>
+
+    @Query("SELECT * FROM daily_activity WHERE day BETWEEN :from AND :to ORDER BY day")
+    suspend fun days(from: Long, to: Long): List<DailyActivity>
+
+    @Query("SELECT * FROM daily_activity")
+    suspend fun allDays(): List<DailyActivity>
+
+    @Upsert
+    suspend fun saveDays(d: List<DailyActivity>)
+
+    @Query("SELECT * FROM sleep WHERE day BETWEEN :from AND :to ORDER BY start")
+    fun observeSleep(from: Long, to: Long): Flow<List<SleepNight>>
+
+    @Query("SELECT * FROM sleep WHERE day BETWEEN :from AND :to ORDER BY start")
+    suspend fun sleep(from: Long, to: Long): List<SleepNight>
+
+    @Query("SELECT * FROM sleep")
+    suspend fun allSleep(): List<SleepNight>
+
+    @Upsert
+    suspend fun saveSleep(s: List<SleepNight>)
+
+    @Query("SELECT * FROM workout WHERE day BETWEEN :from AND :to ORDER BY start DESC")
+    fun observeWorkouts(from: Long, to: Long): Flow<List<Workout>>
+
+    @Query("SELECT * FROM workout WHERE day BETWEEN :from AND :to ORDER BY start")
+    suspend fun workouts(from: Long, to: Long): List<Workout>
+
+    @Query("SELECT * FROM workout")
+    suspend fun allWorkouts(): List<Workout>
+
+    @Query("SELECT id FROM workout WHERE id IN (:ids)")
+    suspend fun existingWorkoutIds(ids: List<String>): List<String>
+
+    @Upsert
+    suspend fun saveWorkouts(w: List<Workout>)
+
+    @Query("SELECT * FROM checkin WHERE day = :day")
+    fun observeCheckIn(day: Long): Flow<CheckIn?>
+
+    @Query("SELECT * FROM checkin WHERE day = :day")
+    suspend fun checkIn(day: Long): CheckIn?
+
+    @Query("SELECT * FROM checkin")
+    suspend fun allCheckIns(): List<CheckIn>
+
+    @Upsert
+    suspend fun saveCheckIn(c: CheckIn)
+
+    @Upsert
+    suspend fun saveCheckIns(c: List<CheckIn>)
+
+    @Query("SELECT * FROM sync_state WHERE id = 1")
+    fun observeSync(): Flow<SyncState?>
+
+    @Query("SELECT * FROM sync_state WHERE id = 1")
+    suspend fun sync(): SyncState?
+
+    @Upsert
+    suspend fun saveSync(s: SyncState)
+}
+
 @Database(
     entities = [
         Profile::class, WeightEntry::class, Measurement::class, NutritionTarget::class,
         Food::class, FoodLog::class, SavedMeal::class, SavedMealItem::class, WaterLog::class, Reminder::class,
+        DailyActivity::class, SleepNight::class, Workout::class, CheckIn::class, SyncState::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    // Version 2 only adds tables, so Room upgrades version 1 in place and keeps all existing data.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    // Versions 2 and 3 only add tables, so Room upgrades in place and keeps all existing data.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
@@ -248,6 +315,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun savedMeal(): SavedMealDao
     abstract fun water(): WaterDao
     abstract fun reminder(): ReminderDao
+    abstract fun health(): HealthDao
 
     companion object {
         fun open(context: Context): AppDatabase =

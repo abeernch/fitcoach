@@ -53,8 +53,11 @@ import com.abeernch.fitcoach.data.Secrets
 import com.abeernch.fitcoach.data.WeightEntry
 import com.abeernch.fitcoach.data.mealOf
 import com.abeernch.fitcoach.data.today
+import com.abeernch.fitcoach.health.Health
+import com.abeernch.fitcoach.health.SyncWorker
+import com.abeernch.fitcoach.health.TestHealthData
 import com.abeernch.fitcoach.reminders.Reminders
-import com.abeernch.fitcoach.ui.ActivityScreen
+import com.abeernch.fitcoach.ui.activity.ActivityScreen
 import com.abeernch.fitcoach.ui.AiSettingsScreen
 import com.abeernch.fitcoach.ui.BackupScreen
 import com.abeernch.fitcoach.ui.CoachScreen
@@ -89,6 +92,7 @@ class FitApp : Application() {
             foodRepo.ensureBuiltins()
             Reminders.scheduleAll(this@FitApp)
         }
+        SyncWorker.schedule(this)
     }
 }
 
@@ -138,6 +142,11 @@ class MainActivity : ComponentActivity() {
     private fun testHooks(app: FitApp, i: Intent) {
         i.getStringExtra("set_claude_key")?.let { app.secrets.put(Secrets.CLAUDE, it) }
         i.getStringExtra("fire_reminder")?.let { key -> app.scope.launch { Reminders.fire(app, key, followUp = false) } }
+        if (i.getBooleanExtra("seed_health", false)) app.scope.launch {
+            val n = runCatching { TestHealthData.write(app) }.fold({ "wrote $it" }, { "failed: $it" })
+            android.util.Log.w("FitCoachTest", "seed_health $n")
+            Health.sync(app)
+        }
     }
 }
 
@@ -196,6 +205,7 @@ private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: M
                     if (r.meal != null) { addMeal = mealOf(r.meal).name; page = Page.ADD_FOOD } else page = Page.NONE
                 }
                 "weight" -> { tab = Tab.PROGRESS; page = Page.NONE }
+                "activity" -> { tab = Tab.ACTIVITY; page = Page.NONE }
             }
             route.value = null
         }
@@ -281,10 +291,10 @@ private fun Tabs(
         Box(Modifier.padding(inner)) {
             val openSettings = { onPage(Page.SETTINGS) }
             when (tab) {
-                Tab.HOME -> HomeScreen(repo, app.foodRepo, profile, weights, onSettings = openSettings, onOpen = onTab)
+                Tab.HOME -> HomeScreen(repo, app.foodRepo, app.db.health(), profile, weights, onSettings = openSettings, onOpen = onTab)
                 Tab.FOOD -> FoodScreen(repo, app.foodRepo, profile, weights, foodDay, onFoodDay, onAddFood, onSettings = openSettings)
                 Tab.TRAIN -> WorkoutsScreen(profile, onSettings = openSettings)
-                Tab.ACTIVITY -> ActivityScreen(profile, onSettings = openSettings)
+                Tab.ACTIVITY -> ActivityScreen(app, profile, repo.trendOf(weights).lastOrNull()?.trend ?: profile.startWeightKg, onSettings = openSettings)
                 Tab.PROGRESS -> ProgressScreen(repo, profile, weights, measurements, onSettings = openSettings, onAddMeasurement = { onPage(Page.ADD_MEASUREMENT) })
                 Tab.COACH -> CoachScreen(onSettings = openSettings)
             }

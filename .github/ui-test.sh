@@ -64,6 +64,7 @@ else
   adb install -r fitcoach-uitest.apk || { echo "install failed"; exit 1; }
   UPGRADE=0
 fi
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb logcat -c; adb logcat -v time '*:W' > "$OUT/logcat.txt" 2>&1 &
 adb shell cmd uimode night no
 
@@ -266,6 +267,40 @@ for t in food train activity progress coach; do
 done
 tap_id tab_food; sleep 1
 [ -n "$(pos_id food_targets)" ] || fail "food targets card missing"
+
+# ---- 3b. Watch data through Health Connect ----------------------------------------------------------
+tap_id tab_activity; sleep 2
+shot 34_activity_not_connected
+expect_text "Watch not connected" "Health Connect status before access"
+# Grant read access (and, in this test build only, write access) as the person would in Health Connect.
+for p in READ_STEPS READ_DISTANCE READ_ACTIVE_CALORIES_BURNED READ_TOTAL_CALORIES_BURNED READ_HEART_RATE READ_RESTING_HEART_RATE \
+         READ_EXERCISE READ_SLEEP READ_OXYGEN_SATURATION READ_WEIGHT WRITE_STEPS WRITE_DISTANCE WRITE_ACTIVE_CALORIES_BURNED \
+         WRITE_HEART_RATE WRITE_RESTING_HEART_RATE WRITE_EXERCISE WRITE_SLEEP WRITE_OXYGEN_SATURATION; do
+  adb shell pm grant $PKG android.permission.health.$p 2>&1 | head -1
+done
+adb shell am start --activity-single-top -n $PKG/.MainActivity --ez seed_health true; sleep 15
+grep "seed_health" "$OUT/logcat.txt" | tail -2
+tap_id tab_home; sleep 1; tap_id tab_activity; sleep 4
+alive "activity after import"
+shot 35_activity_connected
+expect_text "Connected to Health Connect" "connected status"
+[ -n "$(pos_id readiness)" ] || fail "recovery advice missing"
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 36_activity_today
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 37_activity_sleep
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 38_activity_trends
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 39_activity_workouts
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 39b_activity_workouts_more
+# How-I-feel check-in on the recovery card.
+for n in 1 2 3 4 5 6; do adb shell input swipe 540 700 540 1700 200; done; sleep 0.5
+if [ -z "$(pos_id ci_energy_2)" ]; then tap_id ci_open; fi
+tap_id ci_energy_2; tap_id ci_sore_4; tap_id ci_stress_3
+tap_id ci_save; sleep 1.5
+shot 40_activity_checkin
+tap_id hc_sync; sleep 6
+shot 41_activity_resync
+tap_id tab_home; sleep 1.5
+adb shell input swipe 540 1700 540 900 300; sleep 0.8; shot 42_home_with_watch
+[ -n "$(pos_id home_readiness)" ] || fail "home readiness missing"
 
 # ---- 4. Measurements -----------------------------------------------------------------------------
 tap_id tab_progress; sleep 1

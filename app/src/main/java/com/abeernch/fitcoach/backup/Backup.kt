@@ -2,6 +2,10 @@ package com.abeernch.fitcoach.backup
 
 import androidx.room.withTransaction
 import com.abeernch.fitcoach.data.AppDatabase
+import com.abeernch.fitcoach.data.CheckIn
+import com.abeernch.fitcoach.data.DailyActivity
+import com.abeernch.fitcoach.data.SleepNight
+import com.abeernch.fitcoach.data.Workout
 import com.abeernch.fitcoach.data.Food
 import com.abeernch.fitcoach.data.FoodLog
 import com.abeernch.fitcoach.data.Measurement
@@ -29,7 +33,7 @@ import javax.crypto.spec.SecretKeySpec
 /** Everything in the database. API keys are not included (they stay in the phone's keystore). */
 @Serializable
 data class BackupData(
-    val format: Int = 1,
+    val format: Int = 2,
     val exportedAt: Long,
     val appVersion: String,
     val profile: Profile?,
@@ -42,6 +46,11 @@ data class BackupData(
     val savedMealItems: List<SavedMealItem>,
     val water: List<WaterLog>,
     val reminders: List<Reminder>,
+    // Added with format 2. Defaults keep format 1 files readable.
+    val dailyActivity: List<DailyActivity> = emptyList(),
+    val sleep: List<SleepNight> = emptyList(),
+    val workouts: List<Workout> = emptyList(),
+    val checkIns: List<CheckIn> = emptyList(),
 )
 
 class BackupError(message: String) : Exception(message)
@@ -98,6 +107,10 @@ object Backup {
             savedMealItems = db.savedMeal().allItems(),
             water = db.water().all(),
             reminders = db.reminder().all(),
+            dailyActivity = db.health().allDays(),
+            sleep = db.health().allSleep(),
+            workouts = db.health().allWorkouts(),
+            checkIns = db.health().allCheckIns(),
         )
         encrypt(json.encodeToString(data).toByteArray(Charsets.UTF_8), password)
     }
@@ -123,6 +136,10 @@ object Backup {
             db.savedMeal().insertItems(data.savedMealItems)
             db.water().insertAll(data.water)
             db.reminder().saveAll(data.reminders)
+            db.health().saveDays(data.dailyActivity)
+            db.health().saveSleep(data.sleep)
+            db.health().saveWorkouts(data.workouts)
+            db.health().saveCheckIns(data.checkIns)
         }
     }
 }

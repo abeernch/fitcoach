@@ -29,12 +29,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.abeernch.fitcoach.Tab
 import com.abeernch.fitcoach.data.FoodRepo
+import com.abeernch.fitcoach.data.HealthDao
 import com.abeernch.fitcoach.data.Profile
 import com.abeernch.fitcoach.data.Repository
 import com.abeernch.fitcoach.data.WeightEntry
 import com.abeernch.fitcoach.data.today
 import com.abeernch.fitcoach.data.totals
+import com.abeernch.fitcoach.domain.Steps
 import com.abeernch.fitcoach.domain.Trend
+import com.abeernch.fitcoach.ui.activity.readinessColor
+import com.abeernch.fitcoach.ui.activity.recoveryFrom
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import com.abeernch.fitcoach.domain.Units
 import com.abeernch.fitcoach.ui.theme.LocalExtra
 import com.abeernch.fitcoach.ui.theme.Palette
@@ -45,7 +52,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
-fun HomeScreen(repo: Repository, food: FoodRepo, profile: Profile, weights: List<WeightEntry>, onSettings: () -> Unit, onOpen: (Tab) -> Unit) {
+fun HomeScreen(repo: Repository, food: FoodRepo, health: HealthDao, profile: Profile, weights: List<WeightEntry>, onSettings: () -> Unit, onOpen: (Tab) -> Unit) {
+    val hDays by remember { health.observeDays(today() - 30, today()) }.collectAsState(initial = emptyList())
+    val hSleep by remember { health.observeSleep(today() - 30, today()) }.collectAsState(initial = emptyList())
+    val hCheck by remember { health.observeCheckIn(today()) }.collectAsState(initial = null)
     val target by repo.currentTarget.collectAsState(initial = null)
     val day = today()
     val logs by remember(day) { food.dayLogs(day) }.collectAsState(initial = emptyList())
@@ -159,16 +169,26 @@ fun HomeScreen(repo: Repository, food: FoodRepo, profile: Profile, weights: List
             Note("The full programme with exercises and paces arrives with the gym and running build.")
         }
 
-        // Watch data
+        // Watch data and today's recovery advice
         SectionLabel("Steps, sleep and recovery")
-        FitCard(Modifier.clickable { onOpen(Tab.ACTIVITY) }) {
+        FitCard(Modifier.clickable { onOpen(Tab.ACTIVITY) }.testTag("card_activity")) {
+            val td = hDays.firstOrNull { it.day == day }
+            val slept = hSleep.filter { it.day == day }.sumOf { it.asleepMin }
+            val target = Steps.target(hDays.filter { it.day in (day - 14) until day }.mapNotNull { it.steps }, profile.avgSteps)
             Row {
-                Stat("Steps", "–", modifier = Modifier.weight(1f))
-                Stat("Active", "–", "kcal", modifier = Modifier.weight(1f))
-                Stat("Sleep", "–", modifier = Modifier.weight(1f))
+                Stat("Steps", td?.steps?.let { Units.thousands(it.toInt()) } ?: "–", "/ ${Units.thousands(target)}", modifier = Modifier.weight(1.3f))
+                Stat("Active", td?.activeKcal?.roundToInt()?.toString() ?: "–", "kcal", modifier = Modifier.weight(1f))
+                Stat("Sleep", if (slept > 0) "${slept / 60}h ${slept % 60}m" else "–", modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
-            Note("No watch data yet. Your T-Rex 2 will feed in through Zepp and Health Connect once that part is built.")
+            val rec = recoveryFrom(hDays, hSleep, hCheck)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(readinessColor(rec.readiness)))
+                Spacer(Modifier.width(8.dp))
+                Text(rec.readiness.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("home_readiness"))
+            }
+            Note(rec.readiness.advice)
+            if (hDays.isEmpty()) Note("Connect the watch on the Activity tab to fill these in.")
         }
 
         // Weight trend chart

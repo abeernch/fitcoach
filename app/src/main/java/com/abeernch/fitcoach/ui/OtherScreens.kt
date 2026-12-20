@@ -82,30 +82,6 @@ fun WorkoutsScreen(profile: Profile, onSettings: () -> Unit) {
 }
 
 @Composable
-fun ActivityScreen(profile: Profile, onSettings: () -> Unit) {
-    TabPage("Activity", onSettings = onSettings) {
-        FitCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(LocalExtra.current.track))
-                Spacer(Modifier.width(10.dp))
-                Text("Watch not connected", style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(8.dp))
-            Note("Route: Amazfit T-Rex 2 → Zepp app → Health Connect → FitCoach. Zepp has no public API for personal apps, so Health Connect is the supported path. Zepp writes new data there after each watch sync.")
-        }
-        SectionLabel("What will come in")
-        FitCard {
-            listOf(
-                "Steps and distance", "Active and total calories", "Resting and average heart rate", "Workouts with heart-rate data",
-                "Sleep duration and stages", "Blood oxygen", "Weight, if logged in Zepp",
-            ).forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 2.dp)) }
-            Spacer(Modifier.height(6.dp))
-            Note("Zepp's stress score is not a Health Connect data type, so it cannot come through this route. Your average of ${Units.thousands(profile.avgSteps)} steps from onboarding is used until real data arrives.")
-        }
-    }
-}
-
-@Composable
 fun CoachScreen(onSettings: () -> Unit) {
     TabPage("Coach", onSettings = onSettings) {
         FitCard {

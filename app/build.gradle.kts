@@ -86,6 +86,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     // Google's barcode scanner screen: uses the camera through Play services, so this app needs no camera permission.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Watch data from Zepp, through Health Connect.
+    implementation("androidx.health.connect:connect-client:1.1.0")
+    // Hourly background import.
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     testImplementation("junit:junit:4.13.2")
     // Real org.json for unit tests (Android's copy is only a stub off the phone).
