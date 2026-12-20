@@ -88,7 +88,7 @@ private class EditItem(val base: PhotoItem) {
     var carbs by mutableStateOf(Units.round1(base.carbs))
     var fat by mutableStateOf(Units.round1(base.fat))
 
-    fun setGrams(text: String) {
+    fun changeGrams(text: String) {
         grams = text
         val g = Units.parse(text) ?: return
         if (base.grams <= 0) return
@@ -247,7 +247,7 @@ fun PhotoScreen(food: FoodRepo, startMeal: Meal, day: Long, onOpenAiSettings: ()
                         }
                         Field("Food", item.name, { v -> item.name = v }, "p_name_$i", number = false)
                         Row {
-                            Field("Grams", item.grams, { v -> item.setGrams(v) }, "p_grams_$i", Modifier.weight(1f), "g"); Spacer(Modifier.width(8.dp))
+                            Field("Grams", item.grams, { v -> item.changeGrams(v) }, "p_grams_$i", Modifier.weight(1f), "g"); Spacer(Modifier.width(8.dp))
                             Field("Calories", item.kcal, { v -> item.kcal = v }, "p_kcal_$i", Modifier.weight(1f), "kcal")
                         }
                         Row {
