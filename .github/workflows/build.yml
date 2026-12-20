@@ -47,6 +47,14 @@ jobs:
           gh release delete buildlog --yes --cleanup-tag || true
           gh release create buildlog build.log errors.txt --prerelease --title "Build log ${{ github.run_number }}" --notes "Failed build ${{ github.sha }}"
 
+      # Room's record of each database version. Kept in the repo so upgrades can be checked against it.
+      - name: Publish database schemas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete schemas --yes --cleanup-tag || true
+          gh release create schemas $(find app/schemas -name '*.json') --prerelease --title "Database schemas" --notes "Room schemas from ${{ github.sha }}"
+
       - name: Collect APKs
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk fitcoach.apk
