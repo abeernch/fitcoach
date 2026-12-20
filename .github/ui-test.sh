@@ -177,14 +177,22 @@ xy=$(pos_text "My lunch"); if [ -n "$xy" ]; then adb shell input tap $xy; sleep 
 shot 20c_dinner_from_saved
 
 # Change the amount of a logged item.
-xy=$(pos_text "≈ Roti"); if [ -z "$xy" ]; then xy=$(find_id meal_BREAKFAST); fi
-if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1; shot 21a_edit_item; type_id f_editgrams 120 clear; tap_id save_grams; sleep 1; fi
+# Scroll until the row sits in the middle of the screen, clear of the tab bar, then tap it.
+xy=""
+for n in $(seq 1 8); do
+  xy=$(pos_text "≈ Roti")
+  y=${xy#* }
+  if [ -n "$xy" ] && [ "$y" -gt 300 ] && [ "$y" -lt 1900 ]; then break; fi
+  xy=""; adb shell input swipe 540 1500 540 1000 300; sleep 0.8
+done
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1; shot 21a_edit_item; type_id f_editgrams 120 clear; tap_id save_grams; sleep 1; else fail "logged roti row not found"; fi
+expect_text "≈ Roti / chapati (whole wheat)" "edited row still there"
 shot 21b_after_edit
 
 # Custom food.
 tap_id add_SNACK; sleep 1
 tap_id act_custom; sleep 1
-type_id c_name "Protein bar"
+type_id c_name "Protein%sbar"
 type_id c_grams 60 clear
 type_id c_kcal 220
 type_id c_protein 20
@@ -203,9 +211,10 @@ if [ -n "$(pos_id add_portion)" ]; then tap_id add_portion; sleep 1.5; else echo
 
 # USDA search with the shared demo key. Online and rate-limited: logged, not counted.
 tap_id add_SNACK; sleep 1
-type_id food_search "apple raw"; sleep 1
+type_id food_search "apple%sraw"; sleep 1
 tap_id search_usda; sleep 8
 shot 24_usda_results
+if [ -n "$(pos_text "USDA FOODDATA CENTRAL")" ]; then echo "seen USDA results"; else echo "NOTE: no USDA results (network or demo key limit)"; fi
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # Meal photo with the test picture and the canned test estimate (no real API call in the test build).

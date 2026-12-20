@@ -60,9 +60,17 @@ object Usda {
 
     suspend fun search(query: String, apiKey: String?): List<Food> = withContext(Dispatchers.IO) {
         val key = apiKey?.takeIf { it.isNotBlank() } ?: DEMO_KEY
-        val url = "https://api.nal.usda.gov/fdc/v1/foods/search?query=${Http.enc(query)}&pageSize=20" +
-            "&dataType=${Http.enc("Foundation,SR Legacy,Survey (FNDDS)")}&api_key=${Http.enc(key)}"
-        val (code, text) = Http.request(url)
+        // The documented POST form: dataType must be a JSON array, which the GET form cannot carry reliably.
+        val body = JSONObject()
+            .put("query", query)
+            .put("pageSize", 20)
+            .put("dataType", JSONArray().put("Foundation").put("SR Legacy").put("Survey (FNDDS)"))
+        val (code, text) = Http.request(
+            "https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${Http.enc(key)}",
+            method = "POST",
+            headers = mapOf("Content-Type" to "application/json"),
+            body = body.toString(),
+        )
         when (code) {
             200 -> Unit
             429 -> throw NetError(if (key == DEMO_KEY) "USDA's shared demo key is used up for now. Add your free USDA key in Settings > Food and AI." else "USDA rate limit reached. Try again in an hour.")
