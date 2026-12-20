@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# Drives FitCoach on an Android emulator like a person would and saves what the screen shows.
+# Runs inside reactivecircus/android-emulator-runner. Output goes to ./ui-test/.
+# Exits non-zero if the app crashed or an expected element was missing.
+set -u
+PKG=com.abeernch.fitcoach
+OUT=ui-test
+mkdir -p "$OUT"
+FAILS=0
+fail() { echo "CHECK FAILED: $1"; FAILS=$((FAILS + 1)); }
+
+shot() { adb exec-out screencap > "$OUT/.raw" && python3 .github/raw2png.py "$OUT/.raw" "$OUT/$1.png"; rm -f "$OUT/.raw"; echo "shot $1"; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
+pos_id() { dump; python3 .github/find_id.py "$OUT/ui.xml" "$1" "${2:-0}"; }
+pos_text() { dump; python3 .github/find_text.py "$OUT/ui.xml" "$1" 0; }
+
+# Finds an element by test id, scrolling down (then up) until it is on screen. Prints its centre.
+find_id() {
+  for n in $(seq 1 10); do
+    xy=$(pos_id "$1"); if [ -n "$xy" ]; then echo "$xy"; return 0; fi
+    adb shell input swipe 540 1700 540 1000 300; sleep 0.7
+  done
+  for n in $(seq 1 10); do
+    xy=$(pos_id "$1"); if [ -n "$xy" ]; then echo "$xy"; return 0; fi
+    adb shell input swipe 540 900 540 1600 300; sleep 0.7
+  done
+  return 1
+}
+
+tap_id() {
+  xy=$(find_id "$1") || { fail "missing element '$1'"; cp "$OUT/ui.xml" "$OUT/missing_$1.xml" 2>/dev/null; return 1; }
+  adb shell input tap $xy; echo "tap $1 at $xy"; sleep 0.8
+}
+
+hide_keyboard() {
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent KEYCODE_BACK; sleep 0.8; fi
+}
+
+# type_id ID TEXT [clear]: taps a field, optionally empties it, types, then closes the keyboard.
+type_id() {
+  tap_id "$1" || return 1
+  if [ -n "${3:-}" ]; then
+    adb shell input keyevent KEYCODE_MOVE_END
+    for n in 1 2 3 4 5 6 7 8; do adb shell input keyevent KEYCODE_DEL; done
+  fi
+  adb shell input text "$2"; echo "typed '$2' into $1"
+  hide_keyboard
+}
+
+expect_text() {
+  if [ -z "$(pos_text "$1")" ]; then fail "text '$1' not on screen ($2)"; else echo "seen '$1'"; fi
+}
+
+alive() {
+  if [ "$(adb get-state 2>/dev/null | tr -d '\r')" != "device" ]; then echo "EMULATOR GONE at: $1"; exit 1; fi
+  if ! adb shell pidof $PKG >/dev/null 2>&1; then fail "app not running at: $1"; fi
+}
+
+adb install -r fitcoach-uitest.apk || { echo "install failed"; exit 1; }
+adb logcat -c; adb logcat -v time '*:W' > "$OUT/logcat.txt" 2>&1 &
+adb shell cmd uimode night no
+
+# ---- 1. First run: onboarding -------------------------------------------------------------
+adb shell am start -W -n $PKG/.MainActivity; sleep 3
+alive "launch"; shot 01_welcome
+expect_text "FitCoach" "welcome card"
+type_id f_name "Abeer"
+tap_id next; sleep 1
+
+# About you: try to continue empty first, which must show errors.
+tap_id next; sleep 0.6; shot 02a_about_errors
+[ -n "$(pos_id error)" ] || fail "no validation error on an empty About step"
+tap_id sex_MALE
+type_id f_age 30
+type_id f_height 180
+type_id f_weight 104
+type_id f_target 92
+type_id f_weeks 16 clear
+shot 02b_about_filled
+tap_id next; sleep 1
+
+# Body measurements: waist and neck give the tape body-fat estimate.
+type_id f_waist 110
+type_id f_neck 42
+type_id f_chest 112
+shot 03_body
+expect_text "Estimated body fat" "navy estimate"
+tap_id next; sleep 1
+
+# Training and running: 3 gym days, 3 run days.
+tap_id exp_INTERMEDIATE
+tap_id life_DESK
+type_id f_steps 7000 clear
+tap_id gym_Mon; tap_id gym_Wed; tap_id gym_Fri
+type_id f_gymmin 80 clear
+tap_id run_Tue; tap_id run_Thu; tap_id run_Sat
+type_id f_runkm 12
+type_id f_5k "32:30"
+shot 04_training
+tap_id next; sleep 1
+
+shot 05_health
+tap_id next; sleep 1
+tap_id eq_all; shot 06_equipment
+tap_id next; sleep 1
+shot 07_food
+tap_id next; sleep 1
+shot 08_goals
+tap_id next; sleep 1.5
+alive "plan step"
+shot 09_plan_top
+[ -n "$(pos_id plan_kcal)" ] || fail "plan calories missing"
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 09_plan_middle
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 09_plan_bottom
+tap_id finish; sleep 2.5
+alive "after onboarding"
+
+# ---- 2. Home and logging -----------------------------------------------------------------------
+shot 10_home
+expect_text "Log weight" "home weight card"
+tap_id log_weight; sleep 0.8
+type_id f_logweight 103.6
+shot 11_weight_dialog
+tap_id save_weight; sleep 1.5
+shot 12_home_after_weight
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 13_home_lower
+
+# ---- 3. Every tab --------------------------------------------------------------------------------
+for t in food train activity progress coach; do
+  tap_id tab_$t; sleep 1.2; alive "tab $t"; shot "20_tab_$t"
+  adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot "20_tab_${t}_lower"
+done
+tap_id tab_food; sleep 1
+[ -n "$(pos_id food_targets)" ] || fail "food targets card missing"
+
+# ---- 4. Measurements -----------------------------------------------------------------------------
+tap_id tab_progress; sleep 1
+tap_id add_measurement; sleep 1
+shot 30_measurement_form
+tap_id save_measurement; sleep 0.6
+shot 30b_measurement_empty_error
+type_id m_waist 108.5
+type_id m_neck 42
+tap_id save_measurement; sleep 1.5
+alive "after measurement"
+shot 31_progress_with_measurement
+
+# ---- 5. Settings ---------------------------------------------------------------------------------
+tap_id tab_home; sleep 1
+tap_id open_settings; sleep 1
+shot 40_settings
+tap_id recalculate; sleep 1.5
+shot 41_settings_recalculated
+tap_id set_units_imperial; sleep 1
+shot 42_settings_imperial
+tap_id set_units_metric; sleep 1
+
+# Edit profile: walk through and save without changes.
+tap_id edit_profile; sleep 1.2
+shot 43_edit_about
+for i in 1 2 3 4 5 6; do tap_id next; sleep 0.8; done
+shot 44_edit_plan
+tap_id finish; sleep 1.5
+alive "after edit"
+shot 45_settings_after_edit
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# ---- 6. Demo history (test build only) and charts -----------------------------------------------
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --ez seed_demo true; sleep 4
+alive "demo launch"
+shot 50_home_demo
+adb shell input swipe 540 1700 540 600 300; sleep 0.8; shot 51_home_demo_chart
+tap_id tab_progress; sleep 1.2
+shot 52_progress_demo
+[ -n "$(pos_id weight_chart)" ] || fail "weight chart missing with demo history"
+
+# ---- 7. Dark mode --------------------------------------------------------------------------------
+adb shell cmd uimode night yes; sleep 2
+tap_id tab_home; sleep 1; shot 60_dark_home
+tap_id tab_food; sleep 1; shot 61_dark_food
+adb shell cmd uimode night no; sleep 1
+
+# ---- 8. Crash check ------------------------------------------------------------------------------
+kill %1 2>/dev/null
+if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
+  fail "app crashed"
+  grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
+fi
+rm -f "$OUT/ui.xml"
+echo "UI TEST DONE with $FAILS failed checks"
+[ "$FAILS" -eq 0 ]

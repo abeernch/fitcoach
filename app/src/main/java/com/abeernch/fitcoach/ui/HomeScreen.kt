@@ -1,0 +1,188 @@
+package com.abeernch.fitcoach.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.abeernch.fitcoach.Tab
+import com.abeernch.fitcoach.data.Profile
+import com.abeernch.fitcoach.data.Repository
+import com.abeernch.fitcoach.data.WeightEntry
+import com.abeernch.fitcoach.data.today
+import com.abeernch.fitcoach.domain.Trend
+import com.abeernch.fitcoach.domain.Units
+import com.abeernch.fitcoach.ui.theme.LocalExtra
+import com.abeernch.fitcoach.ui.theme.Palette
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.math.abs
+
+@Composable
+fun HomeScreen(repo: Repository, profile: Profile, weights: List<WeightEntry>, onSettings: () -> Unit, onOpen: (Tab) -> Unit) {
+    val target by repo.currentTarget.collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
+    var logging by remember { mutableStateOf(false) }
+    val metric = profile.metric
+
+    val trend = remember(weights) { repo.trendOf(weights) }
+    val current = trend.lastOrNull()?.trend ?: profile.startWeightKg
+    val toLose = (profile.startWeightKg - profile.targetWeightKg).coerceAtLeast(0.01)
+    val lost = profile.startWeightKg - current
+    val remaining = (current - profile.targetWeightKg).coerceAtLeast(0.0)
+    val fraction = (lost / toLose).toFloat()
+    val rate = remember(trend) { Trend.weeklyRate(trend) }
+
+    val hour = LocalTime.now().hour
+    val greeting = when { hour < 12 -> "Good morning"; hour < 17 -> "Good afternoon"; else -> "Good evening" }
+    val who = profile.name.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""
+
+    TabPage(title = "$greeting$who", subtitle = dayLabel(today()), onSettings = onSettings) {
+        // Weight progress
+        FitCard(Modifier.testTag("card_weight")) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Ring(fraction, Palette.Accent, size = 118.dp, stroke = 11.dp) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${(fraction.coerceIn(0f, 1f) * 100).toInt()}%", style = MaterialTheme.typography.headlineSmall)
+                        Text("of goal", style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.subtle)
+                    }
+                }
+                Spacer(Modifier.width(18.dp))
+                Column(Modifier.weight(1f)) {
+                    Stat("Current (trend)", Units.round1(Units.kgToDisplay(current, metric)), Units.weightUnit(metric))
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        Stat("Lost", Units.round1(Units.kgToDisplay(lost, metric)), Units.weightUnit(metric), Palette.Accent, Modifier.weight(1f))
+                        Stat("To go", Units.round1(Units.kgToDisplay(remaining, metric)), Units.weightUnit(metric), modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Note(
+                when {
+                    rate == null -> "Weigh in daily for a week to see your weekly rate. Target ${Units.weight(profile.targetWeightKg, metric)}."
+                    rate < 0 -> "Losing ${Units.weight(abs(rate), metric, 2)} a week on the trend. Target ${Units.weight(profile.targetWeightKg, metric)}."
+                    else -> "Trend is up ${Units.weight(rate, metric, 2)} a week. Target ${Units.weight(profile.targetWeightKg, metric)}."
+                }
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { logging = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().testTag("log_weight")) {
+                Icon(Icons.Outlined.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Log weight")
+            }
+        }
+
+        // Today's food targets
+        SectionLabel("Today's food")
+        FitCard(Modifier.clickable { onOpen(Tab.FOOD) }.testTag("card_food")) {
+            val t = target
+            if (t == null) {
+                Note("Working out your targets…")
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Ring(0f, Palette.Calories, size = 92.dp, stroke = 9.dp) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(Units.thousands(t.calories), style = MaterialTheme.typography.titleMedium)
+                            Text("kcal left", style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.subtle)
+                        }
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Stat("Target", Units.thousands(t.calories), "kcal", Palette.Calories)
+                            Stat("Eaten", "–", "kcal")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TargetBar("Protein", null, t.proteinG, "g", Palette.Protein)
+                TargetBar("Carbs", null, t.carbsG, "g", Palette.Carbs)
+                TargetBar("Fat", null, t.fatG, "g", Palette.Fat)
+                Spacer(Modifier.height(4.dp))
+                Note("Food logging comes in the next build. Until then these are your targets.")
+            }
+        }
+
+        // Today's training from the weekly plan
+        SectionLabel("Today's training")
+        FitCard(Modifier.clickable { onOpen(Tab.TRAIN) }) {
+            val dow = LocalDate.now().dayOfWeek.value - 1
+            val gym = profile.gymDays and (1 shl dow) != 0
+            val run = profile.runDays and (1 shl dow) != 0
+            Text(
+                when {
+                    gym && run -> "Gym and run day"
+                    gym -> "Gym day · ${profile.gymMinutes} min"
+                    run -> "Run day"
+                    else -> "Rest day"
+                },
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(4.dp))
+            Note("Gym: ${daysText(profile.gymDays)}. Runs: ${daysText(profile.runDays)}.")
+            Note("The full programme with exercises and paces arrives with the gym and running build.")
+        }
+
+        // Watch data
+        SectionLabel("Steps, sleep and recovery")
+        FitCard(Modifier.clickable { onOpen(Tab.ACTIVITY) }) {
+            Row {
+                Stat("Steps", "–", modifier = Modifier.weight(1f))
+                Stat("Active", "–", "kcal", modifier = Modifier.weight(1f))
+                Stat("Sleep", "–", modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Note("No watch data yet. Your T-Rex 2 will feed in through Zepp and Health Connect once that part is built.")
+        }
+
+        // Weight trend chart
+        if (trend.size >= 2) {
+            SectionLabel("Weight, last 30 days")
+            FitCard(Modifier.clickable { onOpen(Tab.PROGRESS) }) {
+                val cut = today() - 30
+                val shown = trend.filter { it.day >= cut }
+                LineChart(
+                    line = shown.map { it.day to Units.kgToDisplay(it.trend, metric) },
+                    raw = shown.mapNotNull { p -> p.raw?.let { p.day to Units.kgToDisplay(it, metric) } },
+                    color = Palette.Trend,
+                    height = 130.dp,
+                )
+                if (weights.any { it.source == "demo" }) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Includes demo data (test build only)", style = MaterialTheme.typography.labelSmall, color = Palette.Warning)
+                }
+            }
+        }
+    }
+
+    if (logging) {
+        WeightDialog(metric, onDismiss = { logging = false }) { kg ->
+            logging = false
+            scope.launch { repo.addWeight(kg) }
+        }
+    }
+}
