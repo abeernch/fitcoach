@@ -317,9 +317,10 @@ adb shell cmd uimode night no; sleep 1
 
 # ---- 8. Crash check ------------------------------------------------------------------------------
 kill %1 2>/dev/null
-if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
+# Only FitCoach's own crashes count: the emulator's preinstalled apps sometimes crash on their own.
+if grep -A1 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "Process: $PKG"; then
   fail "app crashed"
-  grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
+  grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -A28 "Process: $PKG" | head -60
 fi
 rm -f "$OUT/ui.xml"
 echo "UI TEST DONE with $FAILS failed checks"

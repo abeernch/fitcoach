@@ -75,7 +75,7 @@ object Usda {
             200 -> Unit
             429 -> throw NetError(if (key == DEMO_KEY) "USDA's shared demo key is used up for now. Add your free USDA key in Settings > Food and AI." else "USDA rate limit reached. Try again in an hour.")
             403 -> throw NetError("USDA rejected the API key. Check it in Settings > Food and AI.")
-            else -> throw NetError("USDA search failed (HTTP $code).")
+            else -> throw NetError("USDA search failed (HTTP $code): " + text.take(160))
         }
         parseSearch(text)
     }

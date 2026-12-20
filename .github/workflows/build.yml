@@ -25,6 +25,19 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Shows how USDA answers each request style, as annotations readable without signing in.
+      - name: USDA API check
+        continue-on-error: true
+        run: |
+          post=$(curl -s -m 20 -w " [HTTP %{http_code}]" -X POST -H "Content-Type: application/json" \
+            -d '{"query":"apple","pageSize":2,"dataType":["Foundation","SR Legacy","Survey (FNDDS)"]}' \
+            "https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY" | tail -c 300)
+          get=$(curl -s -m 20 -w " [HTTP %{http_code}]" "https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&query=apple&pageSize=2" | tail -c 300)
+          getdt=$(curl -s -m 20 -w " [HTTP %{http_code}]" "https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&query=apple&pageSize=2&dataType=Foundation,SR%20Legacy" | tail -c 300)
+          echo "::warning::USDA POST: $(echo "$post" | tr '\n' ' ')"
+          echo "::warning::USDA GET: $(echo "$get" | tr '\n' ' ')"
+          echo "::warning::USDA GET+dataType: $(echo "$getdt" | tr '\n' ' ')"
+
       - name: Test and build
         # On failure each compiler error or failed test is also printed as a workflow annotation,
         # which can be read through the public API without signing in.
