@@ -20,9 +20,16 @@
 - Encrypted backup file (PBKDF2 + AES-GCM) and restore
 - Database upgrade from version 1 to 2 tested on the emulator with real data in place
 
+## Done (Phase 3: watch data)
+- Health Connect import of steps, distance, active and total energy, heart rate, resting heart rate, workouts (with heart-rate zones), sleep with stages, blood oxygen and weight (Zepp writes these after each watch sync)
+- Daily totals come from Health Connect's own aggregation, so overlaps between apps are removed; rows keyed by day or record id, so no duplicates
+- Each run re-reads the last 4 days plus everything since the last success (up to 30 days, 90 with history access), so missed runs recover
+- Hourly background import where the phone allows it, import on opening the Activity tab, Sync now, last sync time, errors shown, a notification when data stops for over a day
+- Recovery advice (normal, reduced intensity, active recovery, rest) from sleep, sleep regularity, resting heart rate against your own baseline, training load jumps and a how-I-feel check-in; reasons shown
+- Step target from your recent average; planned training energy shown against the watch's measured energy, never added to the food budget
+- Watch data included in backups
+
 ## Next
-- Phase 3: Health Connect import (steps, calories, heart rate, workouts, sleep, SpO2, weight), background sync,
-  sync status and errors, recovery recommendation
 - Phase 4: exercise library with alternatives, gym programme, running plan and paces, workout logging, progressive overload
 - Phase 5: body photos with comparisons, weekly and monthly reports
 - Phase 6: AI coach (Claude), morning briefing, evening review, adaptive targets
@@ -34,7 +41,8 @@
 - USDA FoodData Central key, free from fdc.nal.usda.gov/api-key-signup: needed for USDA search (USDA rejects the shared demo key, checked Dec 2026)
 
 ## Known limitations
-- Zepp's stress score is not a Health Connect type and cannot be imported
+- Zepp's stress score and its own sleep score are not Health Connect types and cannot be imported
+- Background import needs Health Connect's "access data in the background" permission, which some phones do not offer; then the app imports when opened
 - Zepp writes to Health Connect only after the watch syncs with the Zepp app
 
 - MyFitnessPal has no public API, so it is not integrated
