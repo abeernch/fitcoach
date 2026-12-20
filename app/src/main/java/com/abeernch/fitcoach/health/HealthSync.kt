@@ -144,10 +144,10 @@ object Health {
         val zone = ZoneId.systemDefault()
         val end = today()
         val maxBack = if (HISTORY in s.granted) 89L else 29L
-        val from = when {
-            prev.lastSuccess == 0L -> end - maxBack
-            else -> minOf(end - 3, prev.lastDataDay - 1).coerceAtLeast(end - maxBack)
-        }
+        // Normally the last 4 days plus anything since the last success. Once a day, and on the first run,
+        // the whole window: Zepp can fill in older days after it is first linked, or after the watch was off.
+        val full = prev.lastSuccess == 0L || System.currentTimeMillis() - prev.lastFull > 24 * 3600_000L
+        val from = if (full) end - maxBack else minOf(end - 3, prev.lastDataDay - 1).coerceAtLeast(end - maxBack)
         val startLdt = LocalDate.ofEpochDay(from).atStartOfDay()
         val endLdt = LocalDate.ofEpochDay(end + 1).atStartOfDay()
         val startInstant = startLdt.atZone(zone).toInstant()
@@ -266,7 +266,8 @@ object Health {
             count += ws.size
         }
 
-        app.db.health().saveSync((app.db.health().sync() ?: SyncState()).copy(lastDataDay = lastDataDay))
+        val st = app.db.health().sync() ?: SyncState()
+        app.db.health().saveSync(st.copy(lastDataDay = lastDataDay, lastFull = if (full) System.currentTimeMillis() else st.lastFull))
         val msg = if (count == 0) "Connected, but Health Connect has no data yet. Check that Zepp shares data with it." else "Imported or refreshed $count records."
         return SyncResult(true, msg, count)
     }

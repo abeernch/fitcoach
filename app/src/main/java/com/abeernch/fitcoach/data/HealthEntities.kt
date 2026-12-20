@@ -88,4 +88,6 @@ data class SyncState(
     val lastError: String = "",
     /** Records written by the last successful run, for the status line. */
     val lastCount: Int = 0,
+    /** Last run that re-read the whole window, so days the watch app filled in late are picked up. */
+    val lastFull: Long = 0,
 )

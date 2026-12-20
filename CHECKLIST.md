@@ -23,7 +23,7 @@
 ## Done (Phase 3: watch data)
 - Health Connect import of steps, distance, active and total energy, heart rate, resting heart rate, workouts (with heart-rate zones), sleep with stages, blood oxygen and weight (Zepp writes these after each watch sync)
 - Daily totals come from Health Connect's own aggregation, so overlaps between apps are removed; rows keyed by day or record id, so no duplicates
-- Each run re-reads the last 4 days plus everything since the last success (up to 30 days, 90 with history access), so missed runs recover
+- Each run re-reads the last 4 days plus everything since the last success, and once a day the whole window (30 days, 90 with history access), so missed runs and days Zepp fills in late are both picked up
 - Hourly background import where the phone allows it, import on opening the Activity tab, Sync now, last sync time, errors shown, a notification when data stops for over a day
 - Recovery advice (normal, reduced intensity, active recovery, rest) from sleep, sleep regularity, resting heart rate against your own baseline, training load jumps and a how-I-feel check-in; reasons shown
 - Step target from your recent average; planned training energy shown against the watch's measured energy, never added to the food budget
