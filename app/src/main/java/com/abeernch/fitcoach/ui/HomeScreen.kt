@@ -166,7 +166,7 @@ fun HomeScreen(repo: Repository, food: FoodRepo, health: HealthDao, profile: Pro
             )
             Spacer(Modifier.height(4.dp))
             Note("Gym: ${daysText(profile.gymDays)}. Runs: ${daysText(profile.runDays)}.")
-            Note("The full programme with exercises and paces arrives with the gym and running build.")
+            Note("Open Train for today's exercises, loads and run paces.")
         }
 
         // Watch data and today's recovery advice

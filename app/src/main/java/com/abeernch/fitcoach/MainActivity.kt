@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import com.abeernch.fitcoach.data.AppDatabase
 import com.abeernch.fitcoach.data.FoodRepo
+import com.abeernch.fitcoach.data.GymRepo
 import com.abeernch.fitcoach.data.Meal
 import com.abeernch.fitcoach.data.Measurement
 import com.abeernch.fitcoach.data.Profile
@@ -66,7 +67,10 @@ import com.abeernch.fitcoach.ui.MeasurementScreen
 import com.abeernch.fitcoach.ui.ProgressScreen
 import com.abeernch.fitcoach.ui.RemindersScreen
 import com.abeernch.fitcoach.ui.SettingsScreen
-import com.abeernch.fitcoach.ui.WorkoutsScreen
+import com.abeernch.fitcoach.ui.train.ExerciseScreen
+import com.abeernch.fitcoach.ui.train.LibraryScreen
+import com.abeernch.fitcoach.ui.train.SessionScreen
+import com.abeernch.fitcoach.ui.train.TrainScreen
 import com.abeernch.fitcoach.ui.food.AddFoodScreen
 import com.abeernch.fitcoach.ui.food.FoodScreen
 import com.abeernch.fitcoach.ui.food.PhotoScreen
@@ -84,6 +88,7 @@ class FitApp : Application() {
     val repo: Repository by lazy { Repository(db) }
     val secrets: Secrets by lazy { Secrets(this) }
     val foodRepo: FoodRepo by lazy { FoodRepo(db, secrets) }
+    val gymRepo: GymRepo by lazy { GymRepo(db) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -106,7 +111,7 @@ enum class Tab(val label: String, val icon: ImageVector, val tag: String) {
 }
 
 /** Full-screen pages opened over the tabs. */
-enum class Page { NONE, SETTINGS, EDIT_PROFILE, ADD_MEASUREMENT, ADD_FOOD, PHOTO, REMINDERS, AI, BACKUP }
+enum class Page { NONE, SETTINGS, EDIT_PROFILE, ADD_MEASUREMENT, ADD_FOOD, PHOTO, REMINDERS, AI, BACKUP, SESSION, EXERCISE, LIBRARY }
 
 /** Where a notification asked to go: "food" (optionally with a meal) or "weight". */
 data class Route(val open: String, val meal: String?)
@@ -142,6 +147,14 @@ class MainActivity : ComponentActivity() {
     private fun testHooks(app: FitApp, i: Intent) {
         i.getStringExtra("set_claude_key")?.let { app.secrets.put(Secrets.CLAUDE, it) }
         i.getStringExtra("fire_reminder")?.let { key -> app.scope.launch { Reminders.fire(app, key, followUp = false) } }
+        if (i.getBooleanExtra("start_test_session", false)) app.scope.launch {
+            val p = app.db.profile().get() ?: return@launch
+            app.gymRepo.ensure(p)
+            val prog = app.db.gym().active() ?: return@launch
+            val first = app.db.gym().slots(prog.id).firstOrNull() ?: return@launch
+            val id = app.gymRepo.startSession(prog.id, first.dayIndex, first.dayName)
+            route.value = Route("session", id.toString())
+        }
         if (i.getBooleanExtra("seed_health", false)) app.scope.launch {
             val n = runCatching { TestHealthData.write(app) }.fold({ "wrote $it" }, { "failed: $it" })
             android.util.Log.w("FitCoachTest", "seed_health $n")
@@ -189,6 +202,10 @@ private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: M
     var foodDay by rememberSaveable { mutableLongStateOf(today()) }
     var addMeal by rememberSaveable { mutableStateOf(Meal.BREAKFAST.name) }
     var cameFrom by rememberSaveable { mutableStateOf(Page.NONE) }
+    var sessionId by rememberSaveable { mutableLongStateOf(0L) }
+    var exerciseId by rememberSaveable { mutableStateOf("") }
+    var exerciseBack by rememberSaveable { mutableStateOf(Page.NONE) }
+    fun openExercise(id: String, from: Page) { exerciseId = id; if (page != Page.EXERCISE) exerciseBack = from; page = Page.EXERCISE }
     val currentKg = repo.trendOf(weights).lastOrNull()?.trend ?: profile.startWeightKg
 
     if (seedDemo) {
@@ -208,6 +225,7 @@ private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: M
                 }
                 "weight" -> { tab = Tab.PROGRESS; page = Page.NONE }
                 "activity" -> { tab = Tab.ACTIVITY; page = Page.NONE }
+                "session" -> r.meal?.toLongOrNull()?.let { sessionId = it; page = Page.SESSION }
             }
             route.value = null
         }
@@ -247,10 +265,21 @@ private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: M
             BackHandler { page = Page.SETTINGS }
             BackupScreen(onBack = { page = Page.SETTINGS })
         }
+        Page.SESSION -> SessionScreen(app, sessionId, profile, onDone = { tab = Tab.TRAIN; page = Page.NONE }, onExercise = { openExercise(it, Page.SESSION) })
+        Page.EXERCISE -> {
+            BackHandler { page = exerciseBack }
+            ExerciseScreen(app, exerciseId, profile, onBack = { page = exerciseBack }, onOpen = { openExercise(it, exerciseBack) })
+        }
+        Page.LIBRARY -> {
+            BackHandler { page = Page.NONE }
+            LibraryScreen(profile, onBack = { page = Page.NONE }, onOpen = { openExercise(it, Page.LIBRARY) })
+        }
         Page.NONE -> Tabs(
             app, profile, weights, measurements, tab, foodDay,
             onTab = { tab = it }, onPage = { page = it }, onFoodDay = { foodDay = it },
             onAddFood = { m -> addMeal = m.name; page = Page.ADD_FOOD },
+            onSession = { id -> sessionId = id; page = Page.SESSION },
+            onExercise = { openExercise(it, Page.NONE) },
         )
     }
 }
@@ -267,6 +296,8 @@ private fun Tabs(
     onPage: (Page) -> Unit,
     onFoodDay: (Long) -> Unit,
     onAddFood: (Meal) -> Unit,
+    onSession: (Long) -> Unit,
+    onExercise: (String) -> Unit,
 ) {
     val repo = app.repo
     BackHandler(enabled = tab != Tab.HOME) { onTab(Tab.HOME) }
@@ -295,7 +326,7 @@ private fun Tabs(
             when (tab) {
                 Tab.HOME -> HomeScreen(repo, app.foodRepo, app.db.health(), profile, weights, onSettings = openSettings, onOpen = onTab)
                 Tab.FOOD -> FoodScreen(repo, app.foodRepo, profile, weights, foodDay, onFoodDay, onAddFood, onSettings = openSettings)
-                Tab.TRAIN -> WorkoutsScreen(profile, onSettings = openSettings)
+                Tab.TRAIN -> TrainScreen(app, profile, onSettings = openSettings, onStart = onSession, onOpenSession = onSession, onExercise = onExercise, onLibrary = { onPage(Page.LIBRARY) })
                 Tab.ACTIVITY -> ActivityScreen(app, profile, repo.trendOf(weights).lastOrNull()?.trend ?: profile.startWeightKg, onSettings = openSettings)
                 Tab.PROGRESS -> ProgressScreen(repo, profile, weights, measurements, onSettings = openSettings, onAddMeasurement = { onPage(Page.ADD_MEASUREMENT) })
                 Tab.COACH -> CoachScreen(onSettings = openSettings)

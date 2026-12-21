@@ -29,8 +29,17 @@
 - Step target from your recent average; planned training energy shown against the watch's measured energy, never added to the food budget
 - Watch data included in backups
 
+## Done (Phase 4: gym and running)
+- Exercise library of 79 exercises in 10 groups: steps, form cues, common mistakes, equipment needed, joints loaded, alternatives, a YouTube demo search, your history and estimated 1-rep max
+- Programme built from patterns: full body for 1 to 3 days, upper/lower for 4, push/pull/legs for 5 to 6; fills your session length; only your equipment; avoids exercises that load an injured joint; varies repeated patterns; rebuilt automatically when gym answers change
+- Workout logging: suggested load per exercise, last time's sets, rest timer with a buzz, add or edit or delete sets, swap an exercise for today or for good (remembered as a preference), finish with effort and notes
+- Double progression: add the load step when every set hits the top of the range, add reps otherwise, drop about 10% after two short sessions, never increase on a low-recovery day
+- Recovery shapes the session: one set fewer when recovery is down
+- Running: paces from your 5K (easy, tempo, intervals), race predictions, a weekly plan growing about 10% with every 4th week lighter, quality/easy/long runs on your run days, adjusted (never increased) for recovery and for days you already moved a lot; watch runs tick off the plan
+- Strength progress: sessions per week and estimated 1-rep max, last 4 weeks against before
+- Gym data included in backups
+
 ## Next
-- Phase 4: exercise library with alternatives, gym programme, running plan and paces, workout logging, progressive overload
 - Phase 5: body photos with comparisons, weekly and monthly reports
 - Phase 6: AI coach (Claude), morning briefing, evening review, adaptive targets
 - Phase 7: end-to-end testing on the phone
@@ -48,6 +57,7 @@
 - MyFitnessPal has no public API, so it is not integrated
 - Reminder times can be a few minutes late (inexact alarms, no special permission needed)
 - Photo estimates are visual guesses; correct the grams before saving
+- No exercise videos are bundled: the demo button opens a YouTube search
 
 ## Outstanding bugs
 - None known yet

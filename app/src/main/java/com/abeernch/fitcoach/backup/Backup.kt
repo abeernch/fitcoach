@@ -4,6 +4,11 @@ import androidx.room.withTransaction
 import com.abeernch.fitcoach.data.AppDatabase
 import com.abeernch.fitcoach.data.CheckIn
 import com.abeernch.fitcoach.data.DailyActivity
+import com.abeernch.fitcoach.data.ExercisePref
+import com.abeernch.fitcoach.data.GymSession
+import com.abeernch.fitcoach.data.Programme
+import com.abeernch.fitcoach.data.ProgrammeSlot
+import com.abeernch.fitcoach.data.SetLog
 import com.abeernch.fitcoach.data.SleepNight
 import com.abeernch.fitcoach.data.Workout
 import com.abeernch.fitcoach.data.Food
@@ -33,7 +38,7 @@ import javax.crypto.spec.SecretKeySpec
 /** Everything in the database. API keys are not included (they stay in the phone's keystore). */
 @Serializable
 data class BackupData(
-    val format: Int = 2,
+    val format: Int = 3,
     val exportedAt: Long,
     val appVersion: String,
     val profile: Profile?,
@@ -51,6 +56,12 @@ data class BackupData(
     val sleep: List<SleepNight> = emptyList(),
     val workouts: List<Workout> = emptyList(),
     val checkIns: List<CheckIn> = emptyList(),
+    // Added with format 3.
+    val programmes: List<Programme> = emptyList(),
+    val programmeSlots: List<ProgrammeSlot> = emptyList(),
+    val gymSessions: List<GymSession> = emptyList(),
+    val sets: List<SetLog> = emptyList(),
+    val exercisePrefs: List<ExercisePref> = emptyList(),
 )
 
 class BackupError(message: String) : Exception(message)
@@ -111,6 +122,11 @@ object Backup {
             sleep = db.health().allSleep(),
             workouts = db.health().allWorkouts(),
             checkIns = db.health().allCheckIns(),
+            programmes = db.gym().allProgrammes(),
+            programmeSlots = db.gym().allSlots(),
+            gymSessions = db.gym().allSessions(),
+            sets = db.gym().allSets(),
+            exercisePrefs = db.gym().prefs(),
         )
         encrypt(json.encodeToString(data).toByteArray(Charsets.UTF_8), password)
     }
@@ -140,6 +156,11 @@ object Backup {
             db.health().saveSleep(data.sleep)
             db.health().saveWorkouts(data.workouts)
             db.health().saveCheckIns(data.checkIns)
+            db.gym().insertProgrammes(data.programmes)
+            db.gym().insertSlots(data.programmeSlots)
+            db.gym().insertSessions(data.gymSessions)
+            db.gym().insertSets(data.sets)
+            db.gym().savePrefs(data.exercisePrefs)
         }
     }
 }

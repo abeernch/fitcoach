@@ -294,16 +294,101 @@ interface HealthDao {
     suspend fun saveSync(s: SyncState)
 }
 
+@Dao
+interface GymDao {
+    @Query("SELECT * FROM programme WHERE active = 1 ORDER BY createdAt DESC LIMIT 1")
+    fun observeActive(): Flow<Programme?>
+
+    @Query("SELECT * FROM programme WHERE active = 1 ORDER BY createdAt DESC LIMIT 1")
+    suspend fun active(): Programme?
+
+    @Query("UPDATE programme SET active = 0")
+    suspend fun deactivateAll()
+
+    @Insert
+    suspend fun insertProgramme(p: Programme): Long
+
+    @Insert
+    suspend fun insertSlots(s: List<ProgrammeSlot>)
+
+    @Query("SELECT * FROM programme_slot WHERE programmeId = :pid ORDER BY dayIndex, position")
+    fun observeSlots(pid: Long): Flow<List<ProgrammeSlot>>
+
+    @Query("SELECT * FROM programme_slot WHERE programmeId = :pid ORDER BY dayIndex, position")
+    suspend fun slots(pid: Long): List<ProgrammeSlot>
+
+    @Update
+    suspend fun updateSlot(s: ProgrammeSlot)
+
+    @Insert
+    suspend fun insertSession(s: GymSession): Long
+
+    @Update
+    suspend fun updateSession(s: GymSession)
+
+    @Query("DELETE FROM gym_session WHERE id = :id")
+    suspend fun deleteSession(id: Long)
+
+    @Query("SELECT * FROM gym_session WHERE `end` = 0 ORDER BY start DESC LIMIT 1")
+    fun observeOpenSession(): Flow<GymSession?>
+
+    @Query("SELECT * FROM gym_session WHERE id = :id")
+    suspend fun session(id: Long): GymSession?
+
+    @Query("SELECT * FROM gym_session WHERE `end` > 0 ORDER BY start DESC LIMIT :n")
+    fun observeRecentSessions(n: Int): Flow<List<GymSession>>
+
+    @Query("SELECT * FROM gym_session WHERE day BETWEEN :from AND :to AND `end` > 0 ORDER BY start")
+    fun observeSessions(from: Long, to: Long): Flow<List<GymSession>>
+
+    @Query("SELECT * FROM set_log WHERE sessionId = :sid ORDER BY position, setIndex")
+    fun observeSets(sid: Long): Flow<List<SetLog>>
+
+    @Query("SELECT * FROM set_log WHERE sessionId = :sid ORDER BY position, setIndex")
+    suspend fun sets(sid: Long): List<SetLog>
+
+    @Query("SELECT s.* FROM set_log s JOIN gym_session g ON s.sessionId = g.id WHERE s.exerciseId = :ex AND g.`end` > 0 ORDER BY g.start DESC, s.setIndex")
+    suspend fun history(ex: String): List<SetLog>
+
+    @Query("SELECT s.* FROM set_log s JOIN gym_session g ON s.sessionId = g.id WHERE g.`end` > 0 AND g.day BETWEEN :from AND :to")
+    fun observeSetsBetween(from: Long, to: Long): Flow<List<SetLog>>
+
+    @Insert
+    suspend fun insertSet(s: SetLog): Long
+
+    @Update
+    suspend fun updateSet(s: SetLog)
+
+    @Delete
+    suspend fun deleteSet(s: SetLog)
+
+    @Query("SELECT * FROM exercise_pref")
+    suspend fun prefs(): List<ExercisePref>
+
+    @Upsert
+    suspend fun savePref(p: ExercisePref)
+
+    @Query("SELECT * FROM programme") suspend fun allProgrammes(): List<Programme>
+    @Query("SELECT * FROM programme_slot") suspend fun allSlots(): List<ProgrammeSlot>
+    @Query("SELECT * FROM gym_session") suspend fun allSessions(): List<GymSession>
+    @Query("SELECT * FROM set_log") suspend fun allSets(): List<SetLog>
+    @Insert suspend fun insertProgrammes(p: List<Programme>)
+    @Insert suspend fun insertSessions(s: List<GymSession>)
+    @Insert suspend fun insertSets(s: List<SetLog>)
+    @Upsert suspend fun savePrefs(p: List<ExercisePref>)
+}
+
 @Database(
     entities = [
         Profile::class, WeightEntry::class, Measurement::class, NutritionTarget::class,
         Food::class, FoodLog::class, SavedMeal::class, SavedMealItem::class, WaterLog::class, Reminder::class,
         DailyActivity::class, SleepNight::class, Workout::class, CheckIn::class, SyncState::class,
+        Programme::class, ProgrammeSlot::class, GymSession::class, SetLog::class, ExercisePref::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    // Versions 2 and 3 only add tables, so Room upgrades in place and keeps all existing data.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    // Versions 2 to 4 only add tables, so Room upgrades in place and keeps all existing data.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
@@ -316,6 +401,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun water(): WaterDao
     abstract fun reminder(): ReminderDao
     abstract fun health(): HealthDao
+    abstract fun gym(): GymDao
 
     companion object {
         fun open(context: Context): AppDatabase =

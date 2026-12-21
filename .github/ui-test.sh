@@ -303,6 +303,59 @@ tap_id tab_home; sleep 1.5
 adb shell input swipe 540 1700 540 900 300; sleep 0.8; shot 42_home_with_watch
 [ -n "$(pos_id home_readiness)" ] || fail "home readiness missing"
 
+# ---- 3c. Gym programme and workout logging --------------------------------------------------------
+tap_id tab_train; sleep 2
+alive "train tab"
+shot 43_train_top
+[ -n "$(pos_id programme_card)" ] || [ -n "$(find_id programme_card)" ] || fail "programme card missing"
+expect_text "Full body A/B/C" "3-day programme split"
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 44_train_week
+tap_id prog_day_0; sleep 1; shot 45_train_programme
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 46_train_running
+adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 47_train_strength_empty
+# A workout, opened through the test hook so it works on any weekday.
+adb shell am start --activity-single-top -n $PKG/.MainActivity --ez start_test_session true; sleep 3
+alive "session"
+shot 48_session_start
+type_id set_0_0_kg 60 clear; type_id set_0_0_reps 10
+tap_id set_0_0_ok; sleep 1.5
+[ -n "$(pos_id rest_timer)" ] || fail "rest timer did not start"
+shot 49_session_rest_timer
+tap_id skip_rest; sleep 0.5
+type_id set_0_1_kg 60 clear; type_id set_0_1_reps 10
+tap_id set_0_1_ok; sleep 1; tap_id skip_rest; sleep 0.5
+shot 50_session_two_sets
+# Swap the second exercise for today.
+tap_id swap_1; sleep 1.2
+shot 51_swap_dialog
+dump; alt=$(python3 -c "
+import re,sys
+x=open('$OUT/ui.xml').read()
+m=re.search(r'resource-id=\"(alt_[a-z0-9_]+)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', x)
+print(f'{(int(m[2])+int(m[4]))//2} {(int(m[3])+int(m[5]))//2}' if m else '')")
+if [ -n "$alt" ]; then adb shell input tap $alt; sleep 0.6; tap_id swap_confirm; sleep 1.5; else fail "no alternatives listed"; adb shell input keyevent KEYCODE_BACK; fi
+shot 52_after_swap
+type_id set_1_0_kg 20 clear; type_id set_1_0_reps 12
+tap_id set_1_0_ok; sleep 1; tap_id skip_rest; sleep 0.5
+tap_id finish_session; sleep 1
+shot 53_finish_dialog
+tap_id rpe_7; tap_id finish_confirm; sleep 2
+alive "after finish"
+shot 54_train_after_workout
+# Second time: the suggestion must use last time's sets (held at 60 kg because recovery is low in the test data).
+adb shell am start --activity-single-top -n $PKG/.MainActivity --ez start_test_session true; sleep 3
+shot 55_session_second_time
+dump
+if grep -q "60 kg" "$OUT/ui.xml"; then echo "seen progression suggestion at 60 kg"; else fail "progression suggestion missing"; fi
+tap_id finish_session; sleep 1; tap_id discard_session; sleep 1.5
+# Exercise page and library.
+tap_id tab_train; sleep 1
+tap_id prog_day_0; sleep 1
+xy=$(pos_text "Barbell back squat"); [ -n "$xy" ] && { adb shell input tap $xy; sleep 1.5; shot 56_exercise_detail; adb shell input swipe 540 1700 540 600 300; sleep 0.8; shot 57_exercise_history; adb shell input keyevent KEYCODE_BACK; sleep 1; } || fail "programme exercise not listed"
+tap_id open_library; sleep 1.2; shot 58_library
+tap_id grp_LEGS; sleep 0.8; shot 59_library_legs
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
 # ---- 4. Measurements -----------------------------------------------------------------------------
 tap_id tab_progress; sleep 1
 tap_id add_measurement; sleep 1
