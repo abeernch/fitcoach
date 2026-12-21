@@ -74,7 +74,10 @@ object Running {
                 val easyCount = days.size - 2
                 val easyKm = round((total - longKm - qKm) / easyCount)
                 val tempo = week % 2 == 1
+                // A tempo or interval session needs about 5 km with its warm-up and cool-down. Below that,
+                // the day is an easy run with short fast strides, which builds speed without the volume.
                 val quality = if (cut) RunPlan(days[0], RunType.EASY, qKm, "Cut-back week: easy instead of a hard session.", p.easy)
+                else if (qKm < 5.0) RunPlan(days[0], RunType.EASY, qKm, "Easy, then 6 × 20-second strides: quick and relaxed, full recovery walking between.", p.easy)
                 else if (tempo) RunPlan(days[0], RunType.QUALITY_TEMPO, qKm, tempoDetail(qKm, p), p.threshold)
                 else RunPlan(days[0], RunType.QUALITY_INTERVALS, qKm, intervalDetail(qKm, p), p.interval)
                 listOf(quality) + days.subList(1, days.size - 1).map { RunPlan(it, RunType.EASY, easyKm, "Easy, conversational pace.", p.easy) } +

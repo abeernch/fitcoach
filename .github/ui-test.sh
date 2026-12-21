@@ -27,6 +27,16 @@ find_id() {
   return 1
 }
 
+# Scrolls until an element is in the middle band of the screen (clear of the keyboard and nav bar).
+center_id() {
+  for n in $(seq 1 10); do
+    xy=$(pos_id "$1"); y=${xy#* }
+    if [ -n "$xy" ] && [ "$y" -gt 350 ] && [ "$y" -lt 1700 ]; then return 0; fi
+    if [ -n "$xy" ] && [ "$y" -le 350 ]; then adb shell input swipe 540 900 540 1400 300; else adb shell input swipe 540 1600 540 1000 300; fi
+    sleep 0.7
+  done
+}
+
 tap_id() {
   xy=$(find_id "$1") || { fail "missing element '$1'"; cp "$OUT/ui.xml" "$OUT/missing_$1.xml" 2>/dev/null; return 1; }
   adb shell input tap $xy; echo "tap $1 at $xy"; sleep 0.8
@@ -225,9 +235,12 @@ shot 25a_photo_screen
 tap_id sample_photo; sleep 1
 tap_id estimate; sleep 2
 shot 25b_photo_estimate
+center_id p_grams_1
 type_id p_grams_1 120 clear
 shot 25c_photo_corrected
+center_id save_photo
 tap_id save_photo; sleep 1.5
+[ -z "$(pos_id save_photo)" ] || fail "photo items not saved"
 shot 26_food_full_day
 adb shell input swipe 540 1700 540 500 300; sleep 0.8; shot 27_food_lower
 adb shell input swipe 540 1700 540 500 300; sleep 0.8; shot 28_food_report

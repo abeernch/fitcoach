@@ -120,10 +120,13 @@ class GymTest {
         assertEquals(10.0, Running.weeklyKm(10.0, 1), 1e-9)
         assertEquals(11.0, Running.weeklyKm(10.0, 2), 1e-9)
         assertEquals(10.5, Running.weeklyKm(10.0, 4), 1e-9) // cut-back week: 13.31 × 0.8
-        val wk = Running.week(32 * 60 + 30, 15.0, 1, listOf(1, 3, 5))
+        val small = Running.week(32 * 60 + 30, 12.0, 1, listOf(1, 3, 5))
+        assertEquals(RunType.EASY, small.runs[0].type) // under 5 km: strides instead of a tempo session
+        assertTrue("strides" in small.runs[0].detail)
+        val wk = Running.week(32 * 60 + 30, 25.0, 1, listOf(1, 3, 5))
         assertEquals(listOf(RunType.QUALITY_TEMPO, RunType.EASY, RunType.LONG), wk.runs.map { it.type })
         assertTrue(wk.runs.last().km > wk.runs[1].km)
-        val cut = Running.week(32 * 60 + 30, 15.0, 4, listOf(1, 3, 5))
+        val cut = Running.week(32 * 60 + 30, 25.0, 4, listOf(1, 3, 5))
         assertTrue(cut.cutBack); assertEquals(RunType.EASY, cut.runs[0].type)
         // Never adds running: rest drops it, reduced makes it easy.
         val tempo = wk.runs[0]
