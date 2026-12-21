@@ -111,30 +111,6 @@ private class EditItem(val base: PhotoItem) {
     }
 }
 
-/** Reads a picture, turns it upright, shrinks it to at most 1280 px and returns it as JPEG. */
-private fun loadForUpload(context: Context, uri: Uri): Bitmap? {
-    val cr = context.contentResolver
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
-    val bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
-    val rotation = runCatching {
-        cr.openInputStream(uri)?.use {
-            when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
-        } ?: 0f
-    }.getOrDefault(0f)
-    val scale = minOf(1f, 1280f / max(bmp.width, bmp.height))
-    val m = Matrix().apply { postScale(scale, scale); postRotate(rotation) }
-    return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-}
-
 private fun Bitmap.toJpegBase64(): String {
     val out = ByteArrayOutputStream()
     compress(Bitmap.CompressFormat.JPEG, 85, out)
@@ -174,7 +150,7 @@ fun PhotoScreen(food: FoodRepo, startMeal: Meal, day: Long, onOpenAiSettings: ()
     fun load(uri: Uri) {
         scope.launch {
             error = null; items.clear()
-            bitmap = withContext(Dispatchers.IO) { runCatching { loadForUpload(context, uri) }.getOrNull() }
+            bitmap = withContext(Dispatchers.IO) { runCatching { com.abeernch.fitcoach.ui.loadScaled(context, uri, 1280) }.getOrNull() }
             if (bitmap == null) error = "Could not open that picture."
         }
     }

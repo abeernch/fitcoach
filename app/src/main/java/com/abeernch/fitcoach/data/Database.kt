@@ -80,6 +80,10 @@ interface TargetDao {
     @Query("SELECT * FROM target ORDER BY fromDay DESC, at DESC LIMIT 1")
     suspend fun current(): NutritionTarget?
 
+    /** Emulator test build only: moves every target back in time, as if set [days] days earlier. */
+    @Query("UPDATE target SET fromDay = fromDay - :days, at = at - :days * 86400000")
+    suspend fun shiftBack(days: Int)
+
     @Insert
     suspend fun insertAll(t: List<NutritionTarget>)
 
@@ -199,6 +203,9 @@ interface WaterDao {
 
     @Query("SELECT * FROM water")
     suspend fun all(): List<WaterLog>
+
+    @Query("SELECT day, SUM(ml) AS ml FROM water WHERE day BETWEEN :from AND :to GROUP BY day")
+    suspend fun byDay(from: Long, to: Long): List<DayWater>
 
     @Insert
     suspend fun insert(w: WaterLog): Long
@@ -378,17 +385,54 @@ interface GymDao {
     @Upsert suspend fun savePrefs(p: List<ExercisePref>)
 }
 
+@Dao
+interface PhotoDao {
+    @Query("SELECT * FROM progress_photo ORDER BY day, at")
+    fun observeAll(): Flow<List<ProgressPhoto>>
+
+    @Query("SELECT * FROM progress_photo ORDER BY day, at")
+    suspend fun all(): List<ProgressPhoto>
+
+    @Insert
+    suspend fun insert(p: ProgressPhoto): Long
+
+    @Insert
+    suspend fun insertAll(p: List<ProgressPhoto>)
+
+    @Delete
+    suspend fun delete(p: ProgressPhoto)
+}
+
+@Dao
+interface CoachDao {
+    @Query("SELECT * FROM coach_message ORDER BY at, id")
+    fun observeAll(): Flow<List<CoachMessage>>
+
+    @Query("SELECT * FROM coach_message ORDER BY at, id")
+    suspend fun all(): List<CoachMessage>
+
+    @Insert
+    suspend fun insert(m: CoachMessage): Long
+
+    @Insert
+    suspend fun insertAll(m: List<CoachMessage>)
+
+    @Query("DELETE FROM coach_message")
+    suspend fun clear()
+}
+
 @Database(
     entities = [
         Profile::class, WeightEntry::class, Measurement::class, NutritionTarget::class,
         Food::class, FoodLog::class, SavedMeal::class, SavedMealItem::class, WaterLog::class, Reminder::class,
         DailyActivity::class, SleepNight::class, Workout::class, CheckIn::class, SyncState::class,
         Programme::class, ProgrammeSlot::class, GymSession::class, SetLog::class, ExercisePref::class,
+        ProgressPhoto::class, CoachMessage::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    // Versions 2 to 4 only add tables, so Room upgrades in place and keeps all existing data.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    // Versions 2 to 5 only add tables, so Room upgrades in place and keeps all existing data.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
@@ -402,6 +446,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun reminder(): ReminderDao
     abstract fun health(): HealthDao
     abstract fun gym(): GymDao
+    abstract fun photos(): PhotoDao
+    abstract fun coach(): CoachDao
 
     companion object {
         fun open(context: Context): AppDatabase =

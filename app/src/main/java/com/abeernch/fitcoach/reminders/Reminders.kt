@@ -157,9 +157,20 @@ object Reminders {
                 if (!followUp && r.followUpMin > 0) scheduleIn(context, key, r.followUpMin, followUp = true)
             }
             key == FoodRepo.KEY_EVENING -> {
-                val text = if (target == null) "Review today's food." else if (logs.isEmpty()) "Nothing logged today. Add what you ate while you remember it." else
-                    "${Units.thousands(t.kcal.roundToInt())} of ${Units.thousands(target.calories)} kcal, protein ${t.protein.roundToInt()} of ${target.proteinG} g."
-                notify(context, notifId, "Today's food", text, openIntent(context, "food", null, notifId), key)
+                val snap = com.abeernch.fitcoach.coach.Snapshots.take(app) ?: return
+                val lines = com.abeernch.fitcoach.coach.Briefing.evening(snap)
+                notify(context, notifId, "Evening review", lines.joinToString("\n"), openIntent(context, "coach", null, notifId), key)
+            }
+            key == FoodRepo.KEY_MORNING -> {
+                val snap = com.abeernch.fitcoach.coach.Snapshots.take(app) ?: return
+                val lines = com.abeernch.fitcoach.coach.Briefing.morning(snap)
+                notify(context, notifId, "Morning briefing", lines.joinToString("\n"), openIntent(context, "coach", null, notifId), key)
+            }
+            key == FoodRepo.KEY_WEEKLY -> {
+                val p = app.db.profile().get() ?: return
+                val r = com.abeernch.fitcoach.coach.ReportBuilder.build(app.db, p, com.abeernch.fitcoach.domain.ReportKind.WEEK, -1)
+                val text = (r.highlights.take(2) + r.focus.take(2)).joinToString("\n").ifEmpty { "Not much was logged last week. Open the report to see what is there." }
+                notify(context, notifId, "Weekly report: ${r.period.label}", text, openIntent(context, "report", "-1", notifId), key)
             }
         }
     }

@@ -116,6 +116,9 @@ data class Reminder(
     val days: Int = 127,
 )
 
+/** Water drunk on one day. */
+data class DayWater(val day: Long, val ml: Int)
+
 /** Totals for one day, from the food log. */
 data class DayTotal(val day: Long, val kcal: Double, val protein: Double, val carbs: Double, val fat: Double, val fibre: Double)
 

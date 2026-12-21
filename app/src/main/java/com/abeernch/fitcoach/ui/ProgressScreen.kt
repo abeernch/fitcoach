@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,13 +54,18 @@ import kotlin.math.ceil
 
 @Composable
 fun ProgressScreen(
+    app: com.abeernch.fitcoach.FitApp,
     repo: Repository,
     profile: Profile,
     weights: List<WeightEntry>,
     measurements: List<Measurement>,
     onSettings: () -> Unit,
     onAddMeasurement: () -> Unit,
+    onPhotos: () -> Unit,
+    onCompare: () -> Unit,
+    onReport: (com.abeernch.fitcoach.domain.ReportKind) -> Unit,
 ) {
+    val photos by app.db.photos().observeAll().collectAsState(initial = emptyList())
     val metric = profile.metric
     val scope = rememberCoroutineScope()
     var logging by remember { mutableStateOf(false) }
@@ -116,18 +123,49 @@ fun ProgressScreen(
             }
         }
 
+        SectionLabel("Reports")
+        FitCard(Modifier.testTag("reports_card")) {
+            Note("What went well, what to work on, and the numbers behind it: weight, food, training, steps and sleep, against the period before.")
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { onReport(com.abeernch.fitcoach.domain.ReportKind.WEEK) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).testTag("open_week_report")) { Text("This week") }
+                OutlinedButton(onClick = { onReport(com.abeernch.fitcoach.domain.ReportKind.MONTH) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).testTag("open_month_report")) { Text("This month") }
+            }
+        }
+
+        SectionLabel("Body photos")
+        FitCard(Modifier.testTag("photos_card")) {
+            if (photos.isEmpty()) {
+                Note("Photos show changes the scale misses. They stay encrypted on this phone and are never uploaded.")
+            } else {
+                val lastDay = photos.maxOf { it.day }
+                Text("Latest: ${dayLabel(lastDay)} · ${photos.map { it.day }.distinct().size} date(s)", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val latest = photos.filter { it.day == lastDay }
+                    latest.take(3).forEach { ph ->
+                        com.abeernch.fitcoach.ui.progress.StoredPhoto(app, ph.file, 300, Modifier.weight(1f).aspectRatio(0.75f))
+                    }
+                    repeat(3 - latest.take(3).size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onPhotos, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).testTag("open_photos")) { Text(if (photos.isEmpty()) "Add photos" else "Photos") }
+                OutlinedButton(onClick = onCompare, enabled = photos.map { it.day }.distinct().size >= 2, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).testTag("open_compare_p")) { Text("Compare") }
+            }
+        }
+
         SectionLabel("Body measurements")
-        FitCard {
+        FitCard(Modifier.testTag("measure_card")) {
             if (measurements.isEmpty()) {
                 Note("No measurements yet. Every one or two weeks is enough: waist is the most useful.")
             } else {
-                val first = measurements.first()
-                val last = measurements.last()
-                if (measurements.size >= 2 && first.waist != null && last.waist != null) {
-                    val d = last.waist - first.waist
-                    Text("Waist ${if (d <= 0) "down" else "up"} ${Units.length(abs(d), metric)} since ${dayLabel(first.day)}", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                }
+                MeasurementComparison(measurements, profile)
+            }
+        }
+        if (measurements.isNotEmpty()) {
+            FitCard(padding = 8.dp) {
                 measurements.reversed().forEach { m ->
                     MeasurementRow(m, profile, metric) { deletingM = m }
                 }
@@ -161,6 +199,62 @@ fun ProgressScreen(
     deletingM?.let { m ->
         ConfirmDialog("Delete measurements?", "The measurements from ${dayLabel(m.day)} will be removed.", "Delete", { deletingM = null }) {
             deletingM = null; scope.launch { repo.deleteMeasurement(m) }
+        }
+    }
+}
+
+private class Measure(val label: String, val key: String, val pct: Boolean, val get: (Measurement) -> Double?)
+
+private val MEASURES = listOf(
+    Measure("Waist", "waist", false) { it.waist }, Measure("Chest", "chest", false) { it.chest }, Measure("Hips", "hips", false) { it.hips },
+    Measure("Neck", "neck", false) { it.neck }, Measure("Arm L", "arml", false) { it.armLeft }, Measure("Arm R", "armr", false) { it.armRight },
+    Measure("Thigh L", "thighl", false) { it.thighLeft }, Measure("Thigh R", "thighr", false) { it.thighRight },
+    Measure("Body fat", "bf", true) { it.bodyFatPct },
+)
+
+/** First, latest and change for every measurement taken, and a chart of the one picked. */
+@Composable
+private fun MeasurementComparison(measurements: List<Measurement>, profile: Profile) {
+    val metric = profile.metric
+    val navy = measurements.mapNotNull { m ->
+        if (m.waist != null && m.neck != null) Energy.navyBodyFat(profile.sexEnum(), profile.heightCm, m.neck, m.waist, m.hips)?.let { m.day to it } else null
+    }
+    val rows = MEASURES.mapNotNull { ms ->
+        val pts = measurements.mapNotNull { m -> ms.get(m)?.let { m.day to it } }
+        if (pts.isEmpty()) null else Triple(ms, pts.first(), pts.last()) to pts
+    } + (if (navy.isNotEmpty()) listOf(Triple(Measure("Tape body fat", "navy", true) { null }, navy.first(), navy.last()) to navy) else emptyList())
+    var picked by remember { mutableStateOf(rows.firstOrNull { it.second.size >= 2 }?.first?.first?.key ?: "") }
+    fun fmt(v: Double, pct: Boolean) = if (pct) "${Units.round1(v)}%" else Units.round1(Units.cmToDisplay(v, metric))
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        listOf("", "First", "Latest", "Change").forEachIndexed { i, h ->
+            Text(h, style = MaterialTheme.typography.labelMedium, color = LocalExtra.current.subtle, modifier = Modifier.weight(if (i == 0) 1.3f else 1f))
+        }
+    }
+    rows.forEach { (t, _) ->
+        val (ms, first, last) = t
+        val d = last.second - first.second
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("mrow_${ms.key}")) {
+            Text(ms.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.3f))
+            Text(fmt(first.second, ms.pct), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(fmt(last.second, ms.pct), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(
+                if (first.first == last.first) "–" else (if (d <= 0) "−" else "+") + fmt(abs(d), ms.pct),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (first.first == last.first || abs(d) < 0.05) LocalExtra.current.subtle else if (d < 0) Palette.Accent else Palette.Warning,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    Note("Lengths in ${Units.lengthUnit(metric)}. First is ${dayLabel(measurements.first().day)}, latest ${dayLabel(measurements.last().day)}. Tape body fat is the US Navy estimate, usually within 3 to 4 points.")
+    val chartable = rows.filter { it.second.size >= 2 }
+    if (chartable.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        PillChoice(chartable.map { it.first.first.key to it.first.first.label }, setOf(picked), "mchart") { picked = it }
+        chartable.firstOrNull { it.first.first.key == picked }?.let { (t, pts) ->
+            LineChart(
+                line = pts.map { it.first to if (t.first.pct) it.second else Units.cmToDisplay(it.second, metric) },
+                raw = emptyList(), color = Palette.Trend, modifier = Modifier.testTag("measure_chart"), height = 120.dp,
+            )
         }
     }
 }

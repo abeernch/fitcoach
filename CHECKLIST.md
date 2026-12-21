@@ -39,14 +39,31 @@
 - Strength progress: sessions per week and estimated 1-rep max, last 4 weeks against before
 - Gym data included in backups
 
-## Next
-- Phase 5: body photos with comparisons, weekly and monthly reports
-- Phase 6: AI coach (Claude), morning briefing, evening review, adaptive targets
-- Phase 7: end-to-end testing on the phone
+## Done (Phase 5: transformation tracking)
+- Body photos (front, side, back) from the camera or gallery, encrypted with a key in the phone's Keystore, kept in the app's private storage only: not in the gallery, never uploaded, never sent to Claude
+- Photo list by date with the trend weight on that day; full view; delete
+- Compare two dates side by side for one pose, with weight and waist on each date, days apart, and a fade from before to after
+- Measurement comparison: first, latest and change for every tape measurement and the tape body-fat estimate, with a chart for any of them
+- Weekly (Monday to Sunday) and monthly reports, browsable back in time: weight trend and rate against the plan, days logged, average calories and protein against target, days on target, fibre, water, implied expenditure, gym sessions against plan, sets, volume, new estimated 1-rep-max bests, watch runs, steps, sleep, resting heart rate, waist; each against the period before
+- "Went well" and "To work on" lines from plain rules, each naming the number behind it
+- Weekly report notification on Monday morning, opening last week's report
+- Photos and the coach chat included in encrypted backups (photos optional), tested by a full export, read and restore on the emulator
+
+## Done (Phase 6: coach)
+- Morning briefing and evening review on the Coach tab and as notifications, worked out on the phone (no key or internet needed): weight trend, targets, today's gym session or run adjusted for recovery, sleep, step target, yesterday's food; then what is eaten and left, protein left as chicken or eggs, fibre, water, training done, steps, tomorrow's plan
+- Target check: every 7 days or more after a change, estimates real expenditure from 21 days of intake and the weight trend (energy balance, 7,700 kcal per kg), only with 14+ full food days and 8+ weigh-ins, kept within 20% of the formula and averaged with it, safety limits applied, at most 200 kcal per step; otherwise follows the formula at the new weight. Shows its arithmetic; nothing changes until accepted
+- Claude coach chat with your own key: asked only after explicit consent, with a list of what is sent; health conditions and medications off unless switched on; "What is sent" shows the exact text; stop sharing at any time
+- Every question carries fresh data: profile, targets, weigh-ins and trend, today's food by meal, 14 days of totals, today's programme with progression notes, run plan, recovery reasons, 7 days of watch data, workouts, recent gym sessions, measurements, the target check
+- The coach is told to use only that data, not to add exercise calories back, to keep within the safety limits, to respect injuries, food preferences and halal, and to send medical questions to a doctor
+- Quick questions, report discussion, plan for today, review of today; chat kept on the phone, clearable
+
+## Done (Phase 7: testing)
+- 6 unit test files (calculations, food, recovery, gym and running, target check and reports)
+- Emulator walkthrough of every phase on each build: onboarding, logging, food, photos of meals, reminders, backup, Health Connect import, recovery, gym sessions and swaps, running, reports, body photos and comparison, measurements, coach with consent, chat, notifications, backup round trip, dark mode, upgrade from the previous build with data in place, and a crash check
 
 ## Needs setup outside the app
 - Zepp app: Profile > Add accounts (3rd party) > Health Connect, allow all categories (Phase 3)
-- Claude API key from console.anthropic.com, entered in Settings > Food and AI (meal photos now, the coach in Phase 6)
+- Claude API key from console.anthropic.com, entered in Settings > Food and AI (meal photos and the coach chat)
 - USDA FoodData Central key, free from fdc.nal.usda.gov/api-key-signup: needed for USDA search (USDA rejects the shared demo key, checked Dec 2026)
 
 ## Known limitations
@@ -58,6 +75,9 @@
 - Reminder times can be a few minutes late (inexact alarms, no special permission needed)
 - Photo estimates are visual guesses; correct the grams before saving
 - No exercise videos are bundled: the demo button opens a YouTube search
+- The coach chat needs internet and your Claude key; each question costs a fraction of a cent to a few cents depending on the model
+- The emulator test uses a stand-in reply for the coach, so real Claude answers are checked on the phone
+- Body photos are tied to this phone's key: moving to a new phone goes through an encrypted backup file
 
 ## Outstanding bugs
 - None known yet

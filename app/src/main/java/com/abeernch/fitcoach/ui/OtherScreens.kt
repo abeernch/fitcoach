@@ -34,22 +34,6 @@ import com.abeernch.fitcoach.ui.theme.Palette
 import java.time.LocalDate
 
 @Composable
-fun CoachScreen(onSettings: () -> Unit) {
-    TabPage("Coach", onSettings = onSettings) {
-        FitCard {
-            Text("Your AI coach", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(6.dp))
-            Note(
-                "The coach will answer questions like \"how much protein is left today?\" or \"should I train today?\" from your logged food, " +
-                    "workouts, weigh-ins and watch data, and explain its reasoning. It runs on Claude with your own API key, entered in Settings and kept encrypted on this phone."
-            )
-            Spacer(Modifier.height(6.dp))
-            Note("It is built after food, watch and training data exist, so it has real data to work from.")
-        }
-    }
-}
-
-@Composable
 fun Line(label: String, value: String, bold: Boolean = false, color: Color = Color.Unspecified) {
     Column {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

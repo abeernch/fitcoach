@@ -3,6 +3,9 @@ package com.abeernch.fitcoach.backup
 import androidx.room.withTransaction
 import com.abeernch.fitcoach.data.AppDatabase
 import com.abeernch.fitcoach.data.CheckIn
+import com.abeernch.fitcoach.data.CoachMessage
+import com.abeernch.fitcoach.data.PhotoStore
+import com.abeernch.fitcoach.data.ProgressPhoto
 import com.abeernch.fitcoach.data.DailyActivity
 import com.abeernch.fitcoach.data.ExercisePref
 import com.abeernch.fitcoach.data.GymSession
@@ -38,7 +41,7 @@ import javax.crypto.spec.SecretKeySpec
 /** Everything in the database. API keys are not included (they stay in the phone's keystore). */
 @Serializable
 data class BackupData(
-    val format: Int = 3,
+    val format: Int = 4,
     val exportedAt: Long,
     val appVersion: String,
     val profile: Profile?,
@@ -62,6 +65,11 @@ data class BackupData(
     val gymSessions: List<GymSession> = emptyList(),
     val sets: List<SetLog> = emptyList(),
     val exercisePrefs: List<ExercisePref> = emptyList(),
+    // Added with format 4. Photo files are the decrypted JPEGs in base64, keyed by file name; the whole
+    // backup is encrypted with the password.
+    val photos: List<ProgressPhoto> = emptyList(),
+    val photoFiles: Map<String, String> = emptyMap(),
+    val coachMessages: List<CoachMessage> = emptyList(),
 )
 
 class BackupError(message: String) : Exception(message)
@@ -104,7 +112,9 @@ object Backup {
         }
     }
 
-    suspend fun export(db: AppDatabase, password: CharArray, appVersion: String): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun export(db: AppDatabase, password: CharArray, appVersion: String, photos: PhotoStore? = null): ByteArray = withContext(Dispatchers.IO) {
+        val photoRows = if (photos != null) db.photos().all() else emptyList()
+        val files = photoRows.mapNotNull { ph -> photos?.readJpeg(ph.file)?.let { ph.file to java.util.Base64.getEncoder().encodeToString(it) } }.toMap()
         val data = BackupData(
             exportedAt = System.currentTimeMillis(),
             appVersion = appVersion,
@@ -127,6 +137,9 @@ object Backup {
             gymSessions = db.gym().allSessions(),
             sets = db.gym().allSets(),
             exercisePrefs = db.gym().prefs(),
+            photos = photoRows.filter { it.file in files },
+            photoFiles = files,
+            coachMessages = db.coach().all(),
         )
         encrypt(json.encodeToString(data).toByteArray(Charsets.UTF_8), password)
     }
@@ -139,8 +152,13 @@ object Backup {
     }
 
     /** Replaces everything on this phone with the backup's contents. */
-    suspend fun restore(db: AppDatabase, data: BackupData) = withContext(Dispatchers.IO) {
+    suspend fun restore(db: AppDatabase, data: BackupData, photos: PhotoStore) = withContext(Dispatchers.IO) {
         db.clearAllTables()
+        photos.deleteAll()
+        // Photos are encrypted again under this phone's own key, under new file names.
+        val restoredPhotos = data.photos.mapNotNull { ph ->
+            data.photoFiles[ph.file]?.let { b64 -> ph.copy(file = photos.saveJpeg(java.util.Base64.getDecoder().decode(b64))) }
+        }
         db.withTransaction {
             data.profile?.let { db.profile().save(it) }
             db.weight().insertAll(data.weights)
@@ -161,6 +179,8 @@ object Backup {
             db.gym().insertSessions(data.gymSessions)
             db.gym().insertSets(data.sets)
             db.gym().savePrefs(data.exercisePrefs)
+            db.photos().insertAll(restoredPhotos)
+            db.coach().insertAll(data.coachMessages)
         }
     }
 }

@@ -270,7 +270,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start --activity-single-top -n $PKG/.MainActivity --es fire_reminder EVENING; sleep 3
 adb shell am start --activity-single-top -n $PKG/.MainActivity --es fire_reminder WATER; sleep 3
 adb shell dumpsys notification --noredact > "$OUT/notifications.txt" 2>&1
-if grep -q "Today's food" "$OUT/notifications.txt"; then echo "seen evening notification"; else fail "evening notification not posted"; fi
+if grep -q "Evening review" "$OUT/notifications.txt"; then echo "seen evening notification"; else fail "evening notification not posted"; fi
 adb shell cmd statusbar expand-notifications; sleep 1.5; shot 33_notifications; adb shell cmd statusbar collapse; sleep 1
 
 # ---- 3. Every tab --------------------------------------------------------------------------------
@@ -411,10 +411,114 @@ tap_id tab_progress; sleep 1.2
 shot 52_progress_demo
 [ -n "$(pos_id weight_chart)" ] || fail "weight chart missing with demo history"
 
+# ---- 6b. Reports, body photos and measurements (Phase 5) ------------------------------------------
+# Test build only: two dated photo sets, 3 weeks of food history, two tape measurements, targets 21 days old.
+adb shell am start --activity-single-top -n $PKG/.MainActivity --ez seed_photos true --ez seed_history true; sleep 5
+tap_id tab_home; sleep 1; tap_id tab_progress; sleep 1.5
+shot 62_progress_top
+tap_id open_week_report; sleep 3
+alive "weekly report"
+shot 63_report_week
+[ -n "$(pos_id report_summary)" ] || fail "report summary missing"
+find_id report_nutrition >/dev/null && shot 64_report_nutrition || fail "report nutrition missing"
+find_id report_activity >/dev/null && shot 65_report_activity || fail "report activity missing"
+for n in 1 2 3 4 5 6; do adb shell input swipe 540 700 540 1700 200; done; sleep 0.5
+tap_id report_prev; sleep 3
+shot 66_report_last_week
+center_id report_nutrition; sleep 0.5; shot 66b_report_last_week_food
+dump; if grep -q 'text="7 of 7"' "$OUT/ui.xml"; then echo "seen 7 of 7 days logged last week"; else fail "last week's seeded food not counted"; fi
+for n in 1 2 3 4 5 6; do adb shell input swipe 540 700 540 1700 200; done; sleep 0.5
+tap_id rkind_MONTH; sleep 3; shot 67_report_month
+find_id report_ask >/dev/null || fail "discuss-with-coach button missing"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+tap_id open_photos; sleep 1.5
+alive "photos"
+shot 68_photos
+tap_id pose_BACK; tap_id sample_body; sleep 1
+shot 69_photo_pending
+tap_id save_body_photo; sleep 2.5
+[ -z "$(pos_id save_body_photo)" ] || fail "body photo not saved"
+shot 70_photos_saved
+find_id thumb_BACK_$(( $(date +%s) / 86400 )) >/dev/null || echo "NOTE: back thumbnail id not matched (time zone), checking text"
+tap_id open_compare; sleep 2
+alive "compare"
+shot 71_compare
+expect_text "28 days apart" "comparison of the seeded dates"
+tap_id cmp_pose_SIDE; sleep 1.5; shot 72_compare_side
+xy=$(find_id fade_slider); if [ -n "$xy" ]; then x=${xy% *}; y=${xy#* }; adb shell input tap $((x + 300)) $y; sleep 1; shot 73_compare_fade; else fail "fade slider missing"; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1
+xy=$(find_id thumb_FRONT_$(( $(date +%s) / 86400 - 28 ))); if [ -n "$xy" ]; then adb shell input tap $xy; sleep 1.5; shot 74_photo_view; tap_id close_photo; sleep 0.8; else echo "NOTE: older front thumbnail not found by id"; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1
+find_id measure_card >/dev/null; center_id mrow_waist; sleep 0.5
+shot 75_measurement_comparison
+[ -n "$(pos_id mrow_waist)" ] || fail "waist comparison row missing"
+find_id measure_chart >/dev/null && shot 75b_measurement_chart || fail "measurement chart missing"
+
+# ---- 6c. Coach: briefings, target check, chat (Phase 6) ------------------------------------------------
+tap_id tab_coach; sleep 3
+alive "coach"
+shot 76_coach_top
+find_id briefing_card >/dev/null || fail "morning briefing missing"
+find_id review_card >/dev/null || fail "evening review missing"
+shot 76b_coach_cards
+# With 21 days at 2,700 kcal and the demo trend falling, the check must suggest a higher target.
+if find_id accept_target >/dev/null; then
+  center_id target_check; shot 77_target_suggestion
+  tap_id accept_target; sleep 3
+  shot 78_target_accepted
+  find_id target_note >/dev/null && expect_text "Targets were set today" "target check after accepting" || fail "target note missing after accepting"
+else
+  fail "no target suggestion with three weeks of history"; center_id target_check; shot 77_target_check_none
+fi
+tap_id tab_home; sleep 1.5; shot 79_home_new_target; tap_id tab_coach; sleep 2
+tap_id show_context; sleep 3
+alive "context page"
+shot 80_context
+expect_text "NOW:" "data sent to the coach"
+dump; if grep -q "TARGETS" "$OUT/ui.xml" && grep -q "Adapted to your intake" "$OUT/ui.xml"; then echo "seen targets and the accepted change in the coach data"; else fail "coach data incomplete"; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1.5
+tap_id coach_allow; sleep 1.5
+shot 81_coach_allowed
+tap_id q_0; sleep 4
+alive "chat"
+shot 82_chat_first_reply
+expect_text "Test reply from the coach" "coach reply (test key)"
+type_id chat_input "How%smuch%sprotein%sis%sleft?"
+tap_id chat_send; sleep 4
+shot 83_chat_second_reply
+[ -n "$(pos_id msg_assistant 1)" ] || fail "second coach reply missing"
+tap_id clear_chat; sleep 1; tap_id confirm; sleep 1.5
+[ -z "$(pos_id msg_assistant)" ] || fail "chat not cleared"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+tap_id coach_revoke; sleep 1
+find_id coach_allow >/dev/null || fail "sharing not switched off"
+shot 84_coach_revoked
+
+# Morning briefing and weekly report notifications, and the report opening from its notification.
+adb shell am start --activity-single-top -n $PKG/.MainActivity --es fire_reminder MORNING; sleep 4
+adb shell am start --activity-single-top -n $PKG/.MainActivity --es fire_reminder WEEKLY; sleep 5
+adb shell dumpsys notification --noredact > "$OUT/notifications2.txt" 2>&1
+if grep -q "Morning briefing" "$OUT/notifications2.txt"; then echo "seen morning briefing notification"; else fail "morning briefing not posted"; fi
+if grep -q "Weekly report" "$OUT/notifications2.txt"; then echo "seen weekly report notification"; else fail "weekly report not posted"; fi
+adb shell cmd statusbar expand-notifications; sleep 1.5; shot 85_notifications_coach; adb shell cmd statusbar collapse; sleep 1
+adb shell am start --activity-single-top -n $PKG/.MainActivity --es open report --es meal -1; sleep 3
+shot 86_report_from_notification
+[ -n "$(pos_id report_summary)" ] || fail "report did not open from its notification"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# ---- 6d. Backup round trip with photos (test build: export, read and restore in memory) ----------------
+adb shell am start --activity-single-top -n $PKG/.MainActivity --ez backup_roundtrip true; sleep 12
+if grep -q "backup roundtrip ok" "$OUT/logcat.txt"; then grep "backup roundtrip" "$OUT/logcat.txt" | tail -1; else fail "backup round trip"; grep "backup roundtrip" "$OUT/logcat.txt" | tail -2; fi
+tap_id tab_progress; sleep 2; shot 87_progress_after_restore
+[ -n "$(find_id photos_card)" ] || fail "photos card missing after restore"
+
 # ---- 7. Dark mode --------------------------------------------------------------------------------
 adb shell cmd uimode night yes; sleep 2
 tap_id tab_home; sleep 1; shot 60_dark_home
 tap_id tab_food; sleep 1; shot 61_dark_food
+tap_id tab_coach; sleep 2; shot 62_dark_coach
+tap_id tab_progress; sleep 1.5; shot 63_dark_progress
 adb shell cmd uimode night no; sleep 1
 
 # ---- 8. Crash check ------------------------------------------------------------------------------

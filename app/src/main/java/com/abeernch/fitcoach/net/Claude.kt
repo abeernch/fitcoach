@@ -63,6 +63,50 @@ object Claude {
             }
         }
 
+    /**
+     * A conversation: [turns] are (role, text) pairs, oldest first. Turns from the same side in a row are
+     * joined, and the list starts with the person, as the API requires.
+     */
+    suspend fun chat(apiKey: String, model: String, system: String, turns: List<Pair<String, String>>, maxTokens: Int = 1200): String =
+        withContext(Dispatchers.IO) {
+            val merged = mutableListOf<Pair<String, String>>()
+            turns.dropWhile { it.first != "user" }.forEach { (role, text) ->
+                if (merged.isNotEmpty() && merged.last().first == role) merged[merged.size - 1] = role to (merged.last().second + "\n\n" + text)
+                else merged += role to text
+            }
+            val msgs = JSONArray()
+            merged.forEach { (role, text) -> msgs.put(JSONObject().put("role", role).put("content", text)) }
+            val body = JSONObject().put("model", model).put("max_tokens", maxTokens).put("system", system).put("messages", msgs)
+            send(apiKey, body)
+        }
+
+    private fun send(apiKey: String, body: JSONObject): String {
+        val (code, text) = Http.request(
+            "https://api.anthropic.com/v1/messages",
+            method = "POST",
+            headers = mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01", "content-type" to "application/json"),
+            body = body.toString(),
+        )
+        if (code != 200) {
+            val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }.getOrNull()
+            throw NetError(
+                when (code) {
+                    401 -> "Claude rejected the API key. Check it in Settings > Food and AI."
+                    429 -> "Claude's rate limit was reached. Wait a minute and try again."
+                    529, 503 -> "Claude is busy right now. Try again shortly."
+                    else -> "Claude request failed (HTTP $code)" + (msg?.let { ": $it" } ?: ".")
+                }
+            )
+        }
+        val blocks = JSONObject(text).getJSONArray("content")
+        return buildString {
+            for (i in 0 until blocks.length()) {
+                val b = blocks.getJSONObject(i)
+                if (b.optString("type") == "text") append(b.optString("text"))
+            }
+        }
+    }
+
     /** A tiny request to check that a key works. */
     suspend fun test(apiKey: String, model: String): String =
         message(apiKey, model, "Reply with the single word OK.", JSONArray().put(JSONObject().put("type", "text").put("text", "Test")), maxTokens = 5)

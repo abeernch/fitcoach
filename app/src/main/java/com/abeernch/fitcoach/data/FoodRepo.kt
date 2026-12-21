@@ -138,6 +138,8 @@ class FoodRepo(private val db: AppDatabase, val secrets: Secrets) {
             Reminder(KEY_WATER, true, 10 * 60, followUpMin = 0, intervalMin = 120, endMinute = 21 * 60),
             Reminder(KEY_WEIGH_IN, true, 7 * 60 + 30, followUpMin = 60),
             Reminder(KEY_EVENING, true, 22 * 60, followUpMin = 0),
+            Reminder(KEY_MORNING, true, 7 * 60 + 45, followUpMin = 0),
+            Reminder(KEY_WEEKLY, true, 9 * 60, followUpMin = 0, days = 1),
         )
         val missing = defaults.filter { it.key !in have }
         if (missing.isNotEmpty()) db.reminder().saveAll(missing)
@@ -152,5 +154,8 @@ class FoodRepo(private val db: AppDatabase, val secrets: Secrets) {
         const val KEY_WATER = "WATER"
         const val KEY_WEIGH_IN = "WEIGH_IN"
         const val KEY_EVENING = "EVENING"
+        const val KEY_MORNING = "MORNING"
+        /** Mondays: last week's report. */
+        const val KEY_WEEKLY = "WEEKLY"
     }
 }

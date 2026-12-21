@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(repo: Repository, profile: Profile, onBack: () -> Unit, onPage: (Page) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
     var recalculated by remember { mutableStateOf<String?>(null) }
@@ -105,12 +106,15 @@ fun SettingsScreen(repo: Repository, profile: Profile, onBack: () -> Unit, onPag
     if (confirmDelete) {
         ConfirmDialog(
             "Delete all data?",
-            "Your profile, every weigh-in, measurement, food entry and target will be deleted from this phone. This cannot be undone. A backup file you made earlier can still restore it.",
+            "Your profile, every weigh-in, measurement, food entry, target, body photo and coach message will be deleted from this phone. This cannot be undone. A backup file you made earlier can still restore it.",
             "Delete everything",
             onDismiss = { confirmDelete = false },
         ) {
             confirmDelete = false
-            scope.launch { repo.deleteEverything() }
+            scope.launch {
+                repo.deleteEverything()
+                (context.applicationContext as com.abeernch.fitcoach.FitApp).photos.deleteAll()
+            }
         }
     }
 }

@@ -62,6 +62,21 @@ class Secrets(context: Context) {
         get() = plain.getString("claude_model", null) ?: com.abeernch.fitcoach.net.Claude.DEFAULT_MODEL
         set(v) { plain.edit().putString("claude_model", v).apply() }
 
+    /** Target id and calories of a suggestion the person chose to skip. */
+    var adaptDismissed: String
+        get() = plain.getString("adapt_dismissed", "") ?: ""
+        set(v) { plain.edit().putString("adapt_dismissed", v).apply() }
+
+    /** The person agreed that their data may be sent to Claude for the coach. */
+    var coachConsent: Boolean
+        get() = plain.getBoolean("coach_consent", false)
+        set(v) { plain.edit().putBoolean("coach_consent", v).apply() }
+
+    /** Health conditions and medications go to the coach only when this is on. */
+    var coachHealthNotes: Boolean
+        get() = plain.getBoolean("coach_health", false)
+        set(v) { plain.edit().putBoolean("coach_health", v).apply() }
+
     companion object {
         private const val ALIAS = "fitcoach_secrets"
         const val CLAUDE = "claude_api_key"

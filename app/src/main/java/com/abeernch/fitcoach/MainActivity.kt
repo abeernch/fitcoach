@@ -61,7 +61,13 @@ import com.abeernch.fitcoach.reminders.Reminders
 import com.abeernch.fitcoach.ui.activity.ActivityScreen
 import com.abeernch.fitcoach.ui.AiSettingsScreen
 import com.abeernch.fitcoach.ui.BackupScreen
-import com.abeernch.fitcoach.ui.CoachScreen
+import com.abeernch.fitcoach.ui.coach.CoachScreen
+import com.abeernch.fitcoach.ui.coach.ChatScreen
+import com.abeernch.fitcoach.ui.coach.ContextScreen
+import com.abeernch.fitcoach.ui.progress.CompareScreen
+import com.abeernch.fitcoach.ui.progress.PhotosScreen
+import com.abeernch.fitcoach.ui.progress.ReportScreen
+import com.abeernch.fitcoach.domain.ReportKind
 import com.abeernch.fitcoach.ui.HomeScreen
 import com.abeernch.fitcoach.ui.MeasurementScreen
 import com.abeernch.fitcoach.ui.ProgressScreen
@@ -89,6 +95,8 @@ class FitApp : Application() {
     val secrets: Secrets by lazy { Secrets(this) }
     val foodRepo: FoodRepo by lazy { FoodRepo(db, secrets) }
     val gymRepo: GymRepo by lazy { GymRepo(db) }
+    val photos: com.abeernch.fitcoach.data.PhotoStore by lazy { com.abeernch.fitcoach.data.PhotoStore(this) }
+    val coach: com.abeernch.fitcoach.coach.Coach by lazy { com.abeernch.fitcoach.coach.Coach(this) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -111,7 +119,7 @@ enum class Tab(val label: String, val icon: ImageVector, val tag: String) {
 }
 
 /** Full-screen pages opened over the tabs. */
-enum class Page { NONE, SETTINGS, EDIT_PROFILE, ADD_MEASUREMENT, ADD_FOOD, PHOTO, REMINDERS, AI, BACKUP, SESSION, EXERCISE, LIBRARY }
+enum class Page { NONE, SETTINGS, EDIT_PROFILE, ADD_MEASUREMENT, ADD_FOOD, PHOTO, REMINDERS, AI, BACKUP, SESSION, EXERCISE, LIBRARY, PHOTOS, COMPARE, REPORT, CHAT, CONTEXT }
 
 /** Where a notification asked to go: "food" (optionally with a meal) or "weight". */
 data class Route(val open: String, val meal: String?)
@@ -154,6 +162,13 @@ class MainActivity : ComponentActivity() {
             val first = app.db.gym().slots(prog.id).firstOrNull() ?: return@launch
             val id = app.gymRepo.startSession(prog.id, first.dayIndex, first.dayName)
             route.value = Route("session", id.toString())
+        }
+        if (i.getBooleanExtra("seed_photos", false)) app.scope.launch { TestSeeds.photos(app) }
+        if (i.getBooleanExtra("seed_history", false)) app.scope.launch { TestSeeds.history(app) }
+        if (i.getBooleanExtra("coach_consent", false)) app.secrets.coachConsent = true
+        if (i.getBooleanExtra("backup_roundtrip", false)) app.scope.launch {
+            val r = runCatching { TestSeeds.backupRoundTrip(app) }.getOrElse { "backup roundtrip FAILED: $it" }
+            android.util.Log.w("FitCoachTest", r)
         }
         if (i.getBooleanExtra("seed_health", false)) app.scope.launch {
             val n = runCatching { TestHealthData.write(app) }.fold({ "wrote $it" }, { "failed: $it" })
@@ -205,6 +220,11 @@ private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: M
     var sessionId by rememberSaveable { mutableLongStateOf(0L) }
     var exerciseId by rememberSaveable { mutableStateOf("") }
     var exerciseBack by rememberSaveable { mutableStateOf(Page.NONE) }
+    var reportKind by rememberSaveable { mutableStateOf(ReportKind.WEEK.name) }
+    var reportOffset by rememberSaveable { mutableStateOf(0) }
+    var chatPrompt by rememberSaveable { mutableStateOf<String?>(null) }
+    var compareBack by rememberSaveable { mutableStateOf(Page.NONE) }
+    fun openChat(prompt: String?) { chatPrompt = prompt; page = Page.CHAT }
     fun openExercise(id: String, from: Page) { exerciseId = id; if (page != Page.EXERCISE) exerciseBack = from; page = Page.EXERCISE }
     val currentKg = repo.trendOf(weights).lastOrNull()?.trend ?: profile.startWeightKg
 
@@ -226,6 +246,8 @@ private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: M
                 "weight" -> { tab = Tab.PROGRESS; page = Page.NONE }
                 "activity" -> { tab = Tab.ACTIVITY; page = Page.NONE }
                 "session" -> r.meal?.toLongOrNull()?.let { sessionId = it; page = Page.SESSION }
+                "coach" -> { tab = Tab.COACH; page = Page.NONE }
+                "report" -> { reportKind = ReportKind.WEEK.name; reportOffset = r.meal?.toIntOrNull() ?: -1; page = Page.REPORT }
             }
             route.value = null
         }
@@ -257,7 +279,7 @@ private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: M
             RemindersScreen(food, profile, onBack = { page = Page.SETTINGS })
         }
         Page.AI -> {
-            val ret = if (cameFrom == Page.PHOTO) Page.PHOTO else Page.SETTINGS
+            val ret = when (cameFrom) { Page.PHOTO -> Page.PHOTO; Page.CHAT -> Page.NONE; else -> Page.SETTINGS }
             BackHandler { cameFrom = Page.NONE; page = ret }
             AiSettingsScreen(food, onBack = { cameFrom = Page.NONE; page = ret })
         }
@@ -274,12 +296,39 @@ private fun MainShell(app: FitApp, profile: Profile, seedDemo: Boolean, route: M
             BackHandler { page = Page.NONE }
             LibraryScreen(profile, onBack = { page = Page.NONE }, onOpen = { openExercise(it, Page.LIBRARY) })
         }
+        Page.PHOTOS -> {
+            BackHandler { page = Page.NONE }
+            PhotosScreen(app, profile, onBack = { page = Page.NONE }, onCompare = { compareBack = Page.PHOTOS; page = Page.COMPARE })
+        }
+        Page.COMPARE -> {
+            BackHandler { page = compareBack }
+            CompareScreen(app, profile, onBack = { page = compareBack })
+        }
+        Page.REPORT -> {
+            BackHandler { page = Page.NONE }
+            ReportScreen(
+                app, profile, ReportKind.valueOf(reportKind), reportOffset, onBack = { page = Page.NONE },
+                onAsk = { text -> openChat("Here is my report. What should I focus on next, and why?\n\n$text") },
+            )
+        }
+        Page.CHAT -> {
+            BackHandler { page = Page.NONE }
+            ChatScreen(app, chatPrompt, onBack = { page = Page.NONE }, onPromptUsed = { chatPrompt = null })
+        }
+        Page.CONTEXT -> {
+            BackHandler { page = Page.NONE }
+            ContextScreen(app, onBack = { page = Page.NONE })
+        }
         Page.NONE -> Tabs(
             app, profile, weights, measurements, tab, foodDay,
             onTab = { tab = it }, onPage = { page = it }, onFoodDay = { foodDay = it },
             onAddFood = { m -> addMeal = m.name; page = Page.ADD_FOOD },
             onSession = { id -> sessionId = id; page = Page.SESSION },
             onExercise = { openExercise(it, Page.NONE) },
+            onReport = { k -> reportKind = k.name; reportOffset = 0; page = Page.REPORT },
+            onCompare = { compareBack = Page.NONE; page = Page.COMPARE },
+            onChat = { openChat(it) },
+            onAiFromCoach = { cameFrom = Page.CHAT; page = Page.AI },
         )
     }
 }
@@ -298,6 +347,10 @@ private fun Tabs(
     onAddFood: (Meal) -> Unit,
     onSession: (Long) -> Unit,
     onExercise: (String) -> Unit,
+    onReport: (ReportKind) -> Unit,
+    onCompare: () -> Unit,
+    onChat: (String?) -> Unit,
+    onAiFromCoach: () -> Unit,
 ) {
     val repo = app.repo
     BackHandler(enabled = tab != Tab.HOME) { onTab(Tab.HOME) }
@@ -328,8 +381,11 @@ private fun Tabs(
                 Tab.FOOD -> FoodScreen(repo, app.foodRepo, profile, weights, foodDay, onFoodDay, onAddFood, onSettings = openSettings)
                 Tab.TRAIN -> TrainScreen(app, profile, onSettings = openSettings, onStart = onSession, onOpenSession = onSession, onExercise = onExercise, onLibrary = { onPage(Page.LIBRARY) })
                 Tab.ACTIVITY -> ActivityScreen(app, profile, repo.trendOf(weights).lastOrNull()?.trend ?: profile.startWeightKg, onSettings = openSettings)
-                Tab.PROGRESS -> ProgressScreen(repo, profile, weights, measurements, onSettings = openSettings, onAddMeasurement = { onPage(Page.ADD_MEASUREMENT) })
-                Tab.COACH -> CoachScreen(onSettings = openSettings)
+                Tab.PROGRESS -> ProgressScreen(
+                    app, repo, profile, weights, measurements, onSettings = openSettings, onAddMeasurement = { onPage(Page.ADD_MEASUREMENT) },
+                    onPhotos = { onPage(Page.PHOTOS) }, onCompare = onCompare, onReport = onReport,
+                )
+                Tab.COACH -> CoachScreen(app, onSettings = openSettings, onChat = onChat, onContext = { onPage(Page.CONTEXT) }, onAiSettings = onAiFromCoach)
             }
         }
     }

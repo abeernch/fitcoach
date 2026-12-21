@@ -83,9 +83,10 @@ fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.
 
 private val REMINDER_LABELS = mapOf(
     Meal.BREAKFAST.name to "Breakfast", Meal.LUNCH.name to "Lunch", Meal.SNACK.name to "Afternoon snack", Meal.DINNER.name to "Dinner",
-    FoodRepo.KEY_WATER to "Water", FoodRepo.KEY_WEIGH_IN to "Morning weigh-in", FoodRepo.KEY_EVENING to "Evening food review",
+    FoodRepo.KEY_WATER to "Water", FoodRepo.KEY_WEIGH_IN to "Morning weigh-in", FoodRepo.KEY_EVENING to "Evening review",
+    FoodRepo.KEY_MORNING to "Morning briefing", FoodRepo.KEY_WEEKLY to "Weekly report (Mondays)",
 )
-private val ORDER = listOf(Meal.BREAKFAST.name, Meal.LUNCH.name, Meal.SNACK.name, Meal.DINNER.name, FoodRepo.KEY_WATER, FoodRepo.KEY_WEIGH_IN, FoodRepo.KEY_EVENING)
+private val ORDER = listOf(FoodRepo.KEY_MORNING, Meal.BREAKFAST.name, Meal.LUNCH.name, Meal.SNACK.name, Meal.DINNER.name, FoodRepo.KEY_WATER, FoodRepo.KEY_WEIGH_IN, FoodRepo.KEY_EVENING, FoodRepo.KEY_WEEKLY)
 
 @Composable
 fun RemindersScreen(food: FoodRepo, profile: Profile, onBack: () -> Unit) {
@@ -128,7 +129,7 @@ private fun ReminderCard(r: Reminder, onSave: (Reminder) -> Unit) {
     var snooze by remember(r.key) { mutableStateOf(r.snoozeMin.toString()) }
     var every by remember(r.key) { mutableStateOf((r.intervalMin / 60.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }) }
     val water = r.key == FoodRepo.KEY_WATER
-    val canFollow = r.key != FoodRepo.KEY_WATER && r.key != FoodRepo.KEY_EVENING
+    val canFollow = r.key !in setOf(FoodRepo.KEY_WATER, FoodRepo.KEY_EVENING, FoodRepo.KEY_MORNING, FoodRepo.KEY_WEEKLY)
 
     fun commit() {
         val m = Draft.parseClock(time)?.takeIf { it < 24 * 60 } ?: return
@@ -247,13 +248,14 @@ fun BackupScreen(onBack: () -> Unit) {
     var pendingFile by remember { mutableStateOf<ByteArray?>(null) }
     var readyToRestore by remember { mutableStateOf<BackupData?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var withPhotos by remember { mutableStateOf(true) }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true
         scope.launch {
             status = try {
-                val bytes = Backup.export(app.db, pass.toCharArray(), BuildConfig.VERSION_NAME)
+                val bytes = Backup.export(app.db, pass.toCharArray(), BuildConfig.VERSION_NAME, if (withPhotos) app.photos else null)
                 withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } }
                 pass = ""; pass2 = ""
                 "Backup saved (${bytes.size / 1024} KB). Keep the password: without it the file cannot be opened."
@@ -271,7 +273,11 @@ fun BackupScreen(onBack: () -> Unit) {
     SubPage("Backup and restore", onBack) {
         SectionLabel("Make a backup")
         FitCard {
-            Note("Saves everything (profile, weigh-ins, measurements, food log, saved meals, reminders) into one encrypted file. Save it to Google Drive or send it to yourself. API keys are not included.")
+            Note("Saves everything (profile, weigh-ins, measurements, food log, watch data, gym log, coach chat, reminders) into one encrypted file. Save it to Google Drive or send it to yourself. API keys are not included.")
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Include body photos", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = withPhotos, onCheckedChange = { withPhotos = it }, modifier = Modifier.testTag("include_photos"))
+            }
             SecretField("Password (8 or more characters)", pass, { pass = it }, "f_backup_pass")
             SecretField("Password again", pass2, { pass2 = it }, "f_backup_pass2")
             val ok = pass.length >= 8 && pass == pass2
@@ -293,7 +299,7 @@ fun BackupScreen(onBack: () -> Unit) {
                                 val d = Backup.read(file, restorePass.toCharArray())
                                 readyToRestore = d
                                 status = "Backup from ${d.exportedAt.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }}: " +
-                                    "${d.weights.size} weigh-ins, ${d.foodLogs.size} food entries."
+                                    "${d.weights.size} weigh-ins, ${d.foodLogs.size} food entries, ${d.photos.size} photos."
                             } catch (e: BackupError) { status = e.message } finally { busy = false }
                         }
                     },
@@ -303,7 +309,7 @@ fun BackupScreen(onBack: () -> Unit) {
         }
         status?.let { Spacer(Modifier.height(10.dp)); Text(it, modifier = Modifier.testTag("backup_status")) }
         Spacer(Modifier.height(10.dp))
-        Note("Body photos will be added to backups when that part is built.", Modifier.padding(start = 4.dp))
+        Note("Body photos stay encrypted inside the backup file and are restored to this app only, never to the gallery.", Modifier.padding(start = 4.dp))
     }
 
     readyToRestore?.let { d ->
@@ -315,7 +321,7 @@ fun BackupScreen(onBack: () -> Unit) {
         ) {
             readyToRestore = null
             scope.launch {
-                Backup.restore(app.db, d)
+                Backup.restore(app.db, d, app.photos)
                 Reminders.scheduleAll(context)
                 pendingFile = null; restorePass = ""
                 status = "Restored."
