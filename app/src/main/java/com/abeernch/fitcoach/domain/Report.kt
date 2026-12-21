@@ -87,9 +87,12 @@ object ReportRules {
         val out = mutableListOf<String>()
         s.weightChange?.let { d ->
             if (d < -0.05) {
-                val perWeek = d / s.days * 7
-                out += "Trend weight down ${f2(abs(d))} kg (${f2(abs(perWeek))} kg a week" +
-                    if (plannedKgPerWeek > 0 && abs(perWeek) >= plannedKgPerWeek * 0.8) ", on plan)." else ")."
+                // A weekly rate from fewer than 7 days is mostly water and noise, so it is only given for a full week or more.
+                out += if (s.days < 7) "Trend weight down ${f2(abs(d))} kg so far." else {
+                    val perWeek = d / s.days * 7
+                    "Trend weight down ${f2(abs(d))} kg (${f2(abs(perWeek))} kg a week" +
+                        if (plannedKgPerWeek > 0 && abs(perWeek) >= plannedKgPerWeek * 0.8) ", on plan)." else ")."
+                }
             }
         }
         if (s.avgKcal != null && s.targetKcal != null && s.loggedDays >= s.days / 2 && abs(s.avgKcal - s.targetKcal) <= s.targetKcal * 0.05) {

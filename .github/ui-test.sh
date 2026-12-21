@@ -150,7 +150,9 @@ if [ "$UPGRADE" = "1" ]; then
   shot 12b_after_upgrade
   expect_text "Log weight" "home after upgrade (onboarding kept)"
   tap_id tab_progress; sleep 1
-  expect_text "103.6 kg" "weigh-in kept after upgrade"
+  # The weigh-in list sits below the reports, photos and measurements: scroll to it.
+  xy=""; for n in $(seq 1 10); do xy=$(pos_text "103.6 kg"); [ -n "$xy" ] && break; adb shell input swipe 540 1700 540 900 300; sleep 0.7; done
+  if [ -n "$xy" ]; then echo "seen '103.6 kg' after upgrade"; shot 12c_weighin_after_upgrade; else fail "weigh-in not kept after upgrade"; fi
   tap_id tab_home; sleep 1
 fi
 adb shell input swipe 540 1700 540 700 300; sleep 0.8; shot 13_home_lower

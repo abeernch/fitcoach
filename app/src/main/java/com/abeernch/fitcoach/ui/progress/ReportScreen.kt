@@ -104,7 +104,8 @@ fun ReportScreen(app: FitApp, profile: Profile, startKind: ReportKind, startOffs
                 Line("Trend", "${Units.weight(s.weightStart, metric)} → ${Units.weight(s.weightEnd, metric)}")
                 val c = s.weightChange!!
                 Line("Change", (if (c <= 0) "−" else "+") + Units.weight(abs(c), metric) + (p.weightChange?.let { " (before ${if (it <= 0) "−" else "+"}${Units.weight(abs(it), metric)})" } ?: ""), bold = true)
-                Line("Per week", (if (c <= 0) "−" else "+") + Units.weight(abs(c) / s.days * 7, metric, 2) + " (plan ${Units.weight(r.plannedKgPerWeek, metric, 2)})")
+                if (s.days >= 7) Line("Per week", (if (c <= 0) "−" else "+") + Units.weight(abs(c) / s.days * 7, metric, 2) + " (plan ${Units.weight(r.plannedKgPerWeek, metric, 2)})")
+                else Line("Plan", "${Units.weight(r.plannedKgPerWeek, metric, 2)} a week (rate shown from 7 days)")
             } else Note("Needs weigh-ins on at least two days.")
             Line("Weigh-ins", "${s.weighIns} of ${s.days} days")
         }

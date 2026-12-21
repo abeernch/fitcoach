@@ -89,5 +89,8 @@ class CoachTest {
         assertTrue(focus.size <= 4)
         val good = ReportRules.highlights(s, null, 0.7)
         assertTrue(good.any { "down 0.70 kg" in it && "on plan" in it })
+        // One day into a week: the change is reported, but no weekly rate is made up from it.
+        val oneDay = ReportRules.highlights(s.copy(days = 1, weightEnd = 104.9), null, 0.7)
+        assertTrue(oneDay.any { it == "Trend weight down 0.10 kg so far." })
     }
 }

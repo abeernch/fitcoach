@@ -238,7 +238,7 @@ private fun MeasurementComparison(measurements: List<Measurement>, profile: Prof
             Text(fmt(first.second, ms.pct), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(fmt(last.second, ms.pct), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(
-                if (first.first == last.first) "–" else (if (d <= 0) "−" else "+") + fmt(abs(d), ms.pct),
+                if (first.first == last.first) "–" else if (abs(d) < 0.05) "0" else (if (d < 0) "−" else "+") + fmt(abs(d), ms.pct),
                 style = MaterialTheme.typography.titleSmall,
                 color = if (first.first == last.first || abs(d) < 0.05) LocalExtra.current.subtle else if (d < 0) Palette.Accent else Palette.Warning,
                 modifier = Modifier.weight(1f),
